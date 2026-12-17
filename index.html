@@ -41,7 +41,7 @@
     mix-blend-mode:overlay;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E")}
 
-  #view{position:absolute;inset:0;will-change:transform}
+  #view{position:absolute;inset:0;will-change:transform;perspective:720px}
   #cam{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:cover;background:#0a0d0c;transform:translate(-50%,-50%);will-change:transform}
   #game{position:absolute;inset:0;width:100%;height:100%;display:block}
   .vignette{position:absolute;inset:0;pointer-events:none;
@@ -50,6 +50,26 @@
     background:radial-gradient(ellipse at center,rgba(200,0,0,.08) 40%,rgba(190,0,0,.55) 100%)}
   #lowHp{position:absolute;inset:0;pointer-events:none;opacity:0;
     background:radial-gradient(ellipse at center,transparent 52%,rgba(180,0,0,.5) 100%)}
+  /* muzzle-flash light bloom washing the screen edges (3D realism) */
+  #muzzleBloom{position:absolute;inset:0;pointer-events:none;z-index:5;opacity:0;
+    mix-blend-mode:screen;
+    background:radial-gradient(ellipse at 50% 62%,rgba(255,205,120,.55) 0%,rgba(255,150,50,.28) 34%,rgba(255,110,30,.10) 58%,transparent 78%)}
+  #rifleGloss{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:.55;
+    background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.14) 46%,rgba(255,220,170,.20) 52%,transparent 68%)}
+  #soundState{position:absolute;top:calc(50px + var(--sa-t,0px));right:calc(10px + var(--sa-r,0px));z-index:30;
+    min-height:34px;padding:5px 12px;border-radius:17px;touch-action:none;
+    border:1.5px solid rgba(255,190,80,.85);background:rgba(60,38,0,.62);color:#ffe2ae;
+    font-size:11.5px;font-weight:800;letter-spacing:1.6px;text-shadow:0 1px 3px #000;
+    box-shadow:0 0 12px rgba(255,170,40,.35)}
+  #soundState.on{border-color:rgba(70,255,150,.95);background:rgba(4,52,28,.66);color:#baffd8;
+    box-shadow:0 0 14px rgba(50,255,140,.45)}
+  #soundState.muted{border-color:rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:rgba(255,255,255,.75);box-shadow:none}
+  #reloadBarWrap{position:absolute;left:50%;bottom:calc(24% + var(--sa-b,0px));transform:translateX(-50%);
+    width:min(240px,44vw);z-index:9;pointer-events:none;opacity:0;transition:opacity .15s;text-align:center;
+    font-family:Oswald,sans-serif;font-size:13px;font-weight:700;letter-spacing:3px;text-shadow:0 1px 4px #000}
+  #reloadBarTrack{height:7px;margin-top:4px;border-radius:4px;background:rgba(0,0,0,.55);
+    border:1px solid rgba(255,255,255,.5);overflow:hidden}
+  #reloadBar{height:100%;width:0%;background:linear-gradient(90deg,#ffb340,#ffe28a)}
 
   /* ===== RIFLE ===== */
   #rifleWrap{
@@ -119,7 +139,7 @@
   #hud .row{display:flex;gap:12px;align-items:center}
   #hpBarWrap{width:96px;height:6px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);border-radius:3px;overflow:hidden}
   #hpBar{height:100%;width:100%;background:linear-gradient(90deg,#37e08b,#8dff57);transition:width .18s}
-  #hud .ammo{font-family:Oswald,sans-serif;font-size:19px}
+  #hud .ammo{font-family:Oswald,sans-serif;font-size:26px;line-height:1;text-shadow:0 2px 6px #000}
   #hud .ammo.low{color:#ff6b5e}
   #hud .lbl{opacity:.75;font-size:10px;letter-spacing:2px}
   #topBtns{position:absolute;top:calc(8px + var(--sa-t,0px));right:calc(10px + var(--sa-r,0px));z-index:10;display:flex;gap:6px}
@@ -172,7 +192,8 @@
   .phoneIco{font-size:54px;line-height:1}
   #stage.gated #hud,#stage.gated #topBtns,#stage.gated #reloadBtn,
   #stage.gated .fireBtn,#stage.gated #walkBtn,#stage.gated #crosshair,#stage.gated #autoAim,
-  #stage.gated #rifleWrap,#stage.gated #waveToast{display:none!important}
+  #stage.gated #rifleWrap,#stage.gated #waveToast,#stage.gated #soundState,
+  #stage.gated #reloadBarWrap,#stage.gated #muzzleBloom{display:none!important}
   #desktopGate{background:#070b09}
 
   /* stage is always logical landscape: size overlay type by stage height */
@@ -317,11 +338,13 @@
         <path d="M390 430 L362 356 L328 366 L318 430Z" fill="url(#poly)" stroke="#070908" stroke-width="2"/>
         <path d="M282 430 L292 380 L308 380 L318 430Z" fill="#14171a"/>
       </svg>
+      <div id="rifleGloss"></div>
       <div id="muzzleGlow"></div>
       <div id="muzzleFlash"></div>
     </div>
   </div>
 
+  <div id="muzzleBloom"></div>
   <div class="vignette"></div>
   <div id="grain" aria-hidden="true"></div>
   <div id="dmgFlash"></div>
@@ -332,7 +355,8 @@
 
   <div id="hud">
     <div class="row"><span>HP <span id="hpNum">100</span></span><div id="hpBarWrap"><div id="hpBar"></div></div></div>
-    <div class="row"><span class="ammo" id="ammo">30<span style="opacity:.6;font-size:13px"> / 30</span></span>
+    <div class="row"><span class="ammo" id="ammo">60<span style="opacity:.65;font-size:14px"> / 60</span></span>
+      <span><span class="lbl">RESERVE</span> <span id="reserve">600</span></span>
       <span><span class="lbl">SCORE</span> <span id="score">0</span></span>
       <span><span class="lbl">WAVE</span> <span id="wave">1</span></span></div>
     <div class="row"><span>🚶 <span id="dist">0m</span></span>
@@ -348,6 +372,8 @@
     <button class="miniBtn" id="muteBtn" type="button">🔊 SOUND</button>
   </div>
   <button class="miniBtn" id="reloadBtn" type="button">↻ RELOAD</button>
+  <button id="soundState" type="button" aria-label="Sound status, tap to test sound">🔊 SOUND: TAP TO ENABLE</button>
+  <div id="reloadBarWrap">RELOADING<div id="reloadBarTrack"><div id="reloadBar"></div></div></div>
 
   <button id="walkBtn" type="button" aria-label="Walk forward">🚶 WALK<small>HOLD TO MOVE FORWARD</small></button>
   <button class="fireBtn" id="fireL" type="button" aria-label="Fire left"><span class="ico">◎</span>FIRE<small>HOLD</small></button>
@@ -358,8 +384,8 @@
     <h1>AR <span class="red">STRIKE</span></h1>
     <p class="sub">Turn your camera on, then <b>walk for real</b> — enemy soldiers are all around you. Walking brings them closer, and turning your phone reveals the ones at your sides. Hold <b>FIRE</b> to shoot.</p>
     <div class="how">
-      <span>📷 Step 1: ENABLE CAMERA (required)</span><span>🚶 Walk = enemies get closer</span>
-      <span>📱 Turn phone = look / aim</span><span>🔴 Hold FIRE = automatic</span><span>🎯 Auto aim locks on — next target after a kill</span><span>🧍 Enemies keep their distance and shoot from cover range</span><span>🔒 Step 2: START locks the view — it never flips by itself</span><span>🎯 Armored targets — sustained fire, headshots deal more damage</span>
+      <span>📷 Step 1: ENABLE CAMERA</span><span>🚶 Walk = enemies closer</span>
+      <span>📱 Turn phone = aim</span><span>🔴 Hold FIRE = automatic</span><span>🎯 Auto aim locks on, switches after a kill</span><span>🔒 Step 2: START locks view — never flips itself</span><span>🔫 60-round magazine · armored targets</span><span>🔊 Tap SOUND until green SOUND ON · volume up</span>
     </div>
     <button class="bigBtn" id="startBtn" type="button">▶ ENABLE CAMERA</button>
     <p class="safety" id="enableStatus">Tap ENABLE CAMERA and allow camera + motion. Then hold the phone landscape and tap START — the view locks to that side for the whole game.</p>
@@ -412,7 +438,10 @@ var root=document.getElementById('root'),stage=document.getElementById('stage'),
  waveToast=document.getElementById('waveToast'),dmgFlash=document.getElementById('dmgFlash'),
  lowHp=document.getElementById('lowHp'),distEl=document.getElementById('dist'),
  stepsEl=document.getElementById('steps'),killsEl=document.getElementById('kills'),
- walkBtn=document.getElementById('walkBtn'),autoAimEl=document.getElementById('autoAim');
+ walkBtn=document.getElementById('walkBtn'),autoAimEl=document.getElementById('autoAim'),
+ soundStateEl=document.getElementById('soundState'),muzzleBloom=document.getElementById('muzzleBloom'),
+ reserveEl=document.getElementById('reserve'),reloadBarWrap=document.getElementById('reloadBarWrap'),
+ reloadBar=document.getElementById('reloadBar');
 
 var isTest=/[?&]test=1/.test(location.search);
 var ua=navigator.userAgent||'';
@@ -537,7 +566,8 @@ window.addEventListener('orientationchange',function(){
 layout();
 
 var playing=false,cameraOn=false,muted=false,starting=false;
-var hp=100,ammo=30,score=0,kills=0,wave=1,killsThisWave=0;
+var MAG_SIZE=60,RELOAD_MS=1600;
+var hp=100,ammo=MAG_SIZE,reserve=600,score=0,kills=0,wave=1,killsThisWave=0;
 var lastHurtAt=-99999,hurtCooldownUntil=0;
 var firing=false,lastShot=0,lastFireDown=0,reloading=false,reloadEnd=0;
 var recoil=0,shake=0,hitmarkT=0,dmgT=0,toastT=0;
@@ -558,24 +588,103 @@ function clamp(v,a,b){return v<a?a:v>b?b:v;}
 function norm180(d){while(d>180)d-=360;while(d<-180)d+=360;return d;}
 
 /* ---------- audio ---------- */
-var AC=null,master=null,verb=null,noiseBuf=null;
-function initAudio(){
- if(AC){try{if(AC.state==='suspended'){var r=AC.resume();if(r&&r.catch)r.catch(function(){});}}catch(e){}return;}
- try{
-  AC=new (window.AudioContext||window.webkitAudioContext)();
-  var comp=AC.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=8;
-  comp.connect(AC.destination);
-  master=AC.createGain();master.gain.value=muted?0:.9;master.connect(comp);
-  verb=AC.createConvolver();
-  var len=Math.floor(AC.sampleRate*.55),imp=AC.createBuffer(2,len,AC.sampleRate);
-  for(var c=0;c<2;c++){var d=imp.getChannelData(c);
-   for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
-  verb.buffer=imp;var vg=AC.createGain();vg.gain.value=.5;verb.connect(vg);vg.connect(master);
-  noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
-  var nd=noiseBuf.getChannelData(0);
-  for(var j=0;j<nd.length;j++)nd[j]=Math.random()*2-1;
- }catch(e){AC=null;}
+var AC=null,master=null,verb=null,noiseBuf=null,lastVibrateAt=0,lastSoundUiAt=0;
+function updateSoundIndicator(){
+ if(!soundStateEl)return;
+ if(muted){soundStateEl.textContent='🔇 SOUND MUTED — TAP FOR ON';
+  soundStateEl.className='muted';return;}
+ if(AC&&AC.state==='running'){soundStateEl.textContent='● SOUND ON';
+  soundStateEl.className='on';}
+ else{soundStateEl.textContent='🔊 SOUND: TAP TO ENABLE';
+  soundStateEl.className='';}
 }
+function playSilentUnlock(){
+ if(!AC)return;
+ try{var b=AC.createBuffer(1,1,AC.sampleRate);
+  var src=AC.createBufferSource();src.buffer=b;
+  src.connect(AC.destination);src.start(0);}catch(e){}
+}
+function playConfirmClick(){
+ /* short audible confirmation so the player KNOWS sound works */
+ if(!AC||muted)return;
+ try{
+  var t=AC.currentTime;
+  var o=AC.createOscillator();o.type='triangle';
+  o.frequency.setValueAtTime(880,t);
+  o.frequency.exponentialRampToValueAtTime(1320,t+.09);
+  var g=AC.createGain();g.gain.setValueAtTime(.0001,t);
+  g.gain.exponentialRampToValueAtTime(.35,t+.015);
+  g.gain.exponentialRampToValueAtTime(.0001,t+.16);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+.18);
+  noise(.05,'bandpass',2400,2,.28,.02,.15);
+ }catch(e){}
+}
+function initAudio(){
+ /* iOS: AudioContext must be created AND resumed AND given a buffer
+    to play inside the same user tap. Called from EVERY tap handler
+    (ENABLE, START, FIRE, RELOAD, WALK, SOUND, any pointerdown),
+    never relied on once. */
+ try{
+  if(!AC){
+   var Ctor=window.AudioContext||window.webkitAudioContext;
+   if(!Ctor){updateSoundIndicator();return;}
+   AC=new Ctor();
+   var comp=AC.createDynamicsCompressor();
+   comp.threshold.value=-10;comp.knee.value=18;comp.ratio.value=6;
+   comp.attack.value=.002;comp.release.value=.18;
+   comp.connect(AC.destination);
+   master=AC.createGain();master.gain.value=muted?0:1.0;master.connect(comp);
+   verb=AC.createConvolver();
+   var len=Math.floor(AC.sampleRate*.55),imp=AC.createBuffer(2,len,AC.sampleRate);
+   for(var c=0;c<2;c++){var d=imp.getChannelData(c);
+    for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
+   verb.buffer=imp;var vg=AC.createGain();vg.gain.value=.5;verb.connect(vg);vg.connect(master);
+   noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+   var nd=noiseBuf.getChannelData(0);
+   for(var j=0;j<nd.length;j++)nd[j]=Math.random()*2-1;
+   AC.onstatechange=function(){updateSoundIndicator();};
+  }
+  if(master)master.gain.value=muted?0:1.0;
+  playSilentUnlock();
+  if(AC.state!=='running'){
+   var r=AC.resume();
+   if(r&&r.then)r.then(function(){playSilentUnlock();updateSoundIndicator();})
+    .catch(function(){updateSoundIndicator();});
+  }
+  updateSoundIndicator();
+ }catch(e){updateSoundIndicator();}
+}
+function unlockAudio(withClick){
+ initAudio();
+ if(!AC)return;
+ var done=function(){playSilentUnlock();updateSoundIndicator();
+  if(withClick&&AC.state==='running')playConfirmClick();};
+ if(AC.state==='running'){done();return;}
+ try{var r=AC.resume();
+  if(r&&r.then)r.then(done).catch(function(){updateSoundIndicator();});
+  else done();
+ }catch(e){updateSoundIndicator();}
+}
+function ensureAudioRunning(){
+ if(!AC){initAudio();return false;}
+ if(AC.state!=='running'){
+  try{var r=AC.resume();
+   if(r&&r.then)r.then(function(){updateSoundIndicator();}).catch(function(){});
+  }catch(e){}
+  updateSoundIndicator();
+  return false;
+ }
+ return true;
+}
+document.addEventListener('visibilitychange',function(){
+ if(!document.hidden&&AC&&AC.state!=='running')ensureAudioRunning();
+});
+window.addEventListener('pointerdown',function(){
+ if(AC&&AC.state!=='running')ensureAudioRunning();
+},true);
+window.addEventListener('touchend',function(){
+ if(AC&&AC.state!=='running')ensureAudioRunning();
+},true);
 function noise(dur,type,freq,q,gain,when,verbAmt){if(!AC)return;try{
  var t=AC.currentTime+(when||0),src=AC.createBufferSource();
  src.buffer=noiseBuf;src.loop=true;src.playbackRate.value=rand(.92,1.08);
@@ -592,9 +701,15 @@ function tone(dur,type,f0,f1,gain,when){if(!AC)return;try{
  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.02);}catch(e){}}
 function sndShot(){ /* layered automatic rifle: crack + body + thump + echo tail */
- noise(.055,'highpass',1800,.6,1.0,0,.3);            /* muzzle crack */
- noise(.13,'bandpass',850,1.0,.95,.003,.45);         /* body */
- tone(.16,'sine',170,44,1.0,0);                      /* chest thump */
+ if(!AC)return;
+ if(AC.state!=='running'){ensureAudioRunning();
+  /* do not queue a burst into a suspended context: one delayed shot
+     lands as soon as iOS lets the context run */
+  setTimeout(function(){if(AC&&AC.state==='running'&&!muted)sndShot();},60);
+  return;}
+ noise(.055,'highpass',1800,.6,1.15,0,.3);           /* muzzle crack */
+ noise(.13,'bandpass',850,1.0,1.1,.003,.45);         /* body */
+ tone(.16,'sine',170,44,1.15,0);                     /* chest thump */
  noise(.03,'bandpass',3600,4,.38,.01,0);             /* mechanical snap */
  noise(.22,'lowpass',480,.6,.34,.02,1.0);            /* room boom */
  noise(.09,'bandpass',620,1.4,.16,.095,.9);          /* first echo slap */
@@ -611,7 +726,8 @@ function sndEmpty(){noise(.03,'bandpass',2600,5,.3,0,0);}
 function sndStep(){noise(.05,'lowpass',420,.7,.10,0,.1);}
 function sndReload(){noise(.05,'bandpass',1800,3,.4,0,.15);noise(.06,'lowpass',500,.8,.45,.22,.1);
  noise(.05,'bandpass',1200,3,.4,.72,.15);tone(.07,'square',220,120,.1,.74);
- noise(.04,'bandpass',3000,4,.45,1.18,.2);noise(.05,'bandpass',2100,3,.55,1.34,.3);}
+ noise(.04,'bandpass',3000,4,.45,1.22,.2);noise(.05,'bandpass',2100,3,.55,1.40,.3);
+ noise(.06,'bandpass',1600,3,.6,1.52,.35);tone(.06,'square',300,140,.12,1.52);}
 
 /* ---------- HUD ---------- */
 function updateHUD(){
@@ -619,8 +735,9 @@ function updateHUD(){
  hpBar.style.width=clamp(hp,0,100)+'%';
  hpBar.style.background=hp>50?'linear-gradient(90deg,#37e08b,#8dff57)':
   hp>25?'linear-gradient(90deg,#ffb340,#ffd257)':'linear-gradient(90deg,#ff3b30,#ff7a4d)';
- ammoEl.innerHTML=(reloading?'--':ammo)+'<span style="opacity:.6;font-size:13px"> / 30</span>';
- ammoEl.className='ammo'+(ammo<=6&&!reloading?' low':'');
+ ammoEl.innerHTML=(reloading?'--':ammo)+'<span style="opacity:.65;font-size:14px"> / '+MAG_SIZE+'</span>';
+ ammoEl.className='ammo'+(ammo<=10&&!reloading?' low':'');
+ if(reserveEl)reserveEl.textContent=reserve;
  scoreEl.textContent=score;waveEl.textContent=wave;
  distEl.textContent=Math.floor(walked)+'m';stepsEl.textContent=steps;killsEl.textContent=kills;
  lowHp.style.opacity=(playing&&hp<=30)?(0.55+0.3*Math.sin(performance.now()/280)):0;
@@ -807,9 +924,12 @@ function updateAutoAim(dt,now){
 /* ---------- shooting ---------- */
 function shoot(now){
  if(ammo<=0){sndEmpty();startReload();return;}
- ammo--;lastShot=now;try{sndShot();}catch(e){}
+ ammo--;lastShot=now;ensureAudioRunning();try{sndShot();}catch(e){}
+ if(navigator.vibrate&&now-lastVibrateAt>190){lastVibrateAt=now;
+  try{navigator.vibrate(14);}catch(e){}}
  recoil=Math.min(1,recoil+.85);shake=Math.min(1,shake+.55);
  flash.style.opacity=1;glow.style.opacity=1;
+ if(muzzleBloom)muzzleBloom.style.opacity=.9;
  flash.style.transform='translate(-50%,-50%) scale('+rand(.85,1.3)+') rotate('+rand(0,50)+'deg)';
  var m=muzzlePos();
  var spread=lockTarget?clamp(lockTarget.h*.22,10,34):7;
@@ -827,7 +947,13 @@ function shoot(now){
   var b=hitbox(e);
   if(cx>b.x&&cx<b.x+b.w&&cy>b.y&&cy<b.y+b.h&&e.dist<bestD){bestD=e.dist;best=e;}
  });
+ if(!best){ /* bullet strikes ground/wall: dust puff sells the depth */
+  particles.push({type:'dust',x:cx,y:cy,vx:rand(-30,30),vy:rand(-55,-18),
+   r:rand(5,10),life:rand(.35,.6),t:0});
+  particles.push({type:'ring',x:cx,y:cy,vx:0,vy:0,r:4,life:.22,t:0});
+ }
  if(best){
+  particles.push({type:'ring',x:cx,y:cy,vx:0,vy:0,r:5,life:.2,t:0});
   /* headshot = bonus damage; plate-carrier vest hit = armor spark */
   var headshot=cy<best.baseY-best.h*.80;
   var vestHit=!headshot&&cy>best.baseY-best.h*.74&&cy<best.baseY-best.h*.44&&
@@ -851,10 +977,14 @@ function shoot(now){
  if(ammo===0)startReload();
  updateHUD();
 }
-function startReload(){if(reloading||ammo===30||!playing)return;
- reloading=true;reloadEnd=performance.now()+1550;sndReload();updateHUD();}
+function startReload(){if(reloading||ammo===MAG_SIZE||!playing)return;
+ if(reserve<=0){reserve=240;} /* generous reserve: never stranded empty */
+ reloading=true;reloadEnd=performance.now()+RELOAD_MS;
+ ensureAudioRunning();sndReload();
+ if(navigator.vibrate){try{navigator.vibrate([18,60,18]);}catch(e){}}
+ updateHUD();}
 function checkWave(){if(killsThisWave>=4+wave){wave++;killsThisWave=0;
- hp=clamp(hp+25,0,100);toast('WAVE '+wave);updateHUD();}}
+ hp=clamp(hp+25,0,100);reserve+=240;toast('WAVE '+wave);updateHUD();}}
 function hurtPlayer(d){if(!playing)return;
  var now=performance.now();
  if(now<hurtCooldownUntil)return; /* brief cooldown: no instant melt */
@@ -899,8 +1029,8 @@ function drawSoldier(e){
  var swing2=run?Math.sin(ph+Math.PI)*(wounded?.6:1):0;
  var bob=run?Math.abs(Math.cos(ph))*5*u:Math.sin(swayT*2.2+e.phase)*1.6*u;
  var stag=(e.stagger||0);
- var leanX=stag*-14*u*(e.lean>=0?1:-1)+(wounded?7*u*(e.lean>=0?1:-1):0)
-  +(run?Math.sin(ph)*4*u:0);
+ var leanX=stag*-16*u*(e.lean>=0?1:-1)+(wounded?8*u*(e.lean>=0?1:-1):0)
+  +(run?Math.sin(ph)*5.5*u:Math.sin(swayT*1.6+e.phase)*1.6*u); /* torso twist / breathing */
  var da=e.alpha*(e.fade===undefined?1:e.fade)*
   (e.dist>30?clamp(1.2-e.dist/60,.6,1):1); /* distant fade */
  ctx.save();ctx.globalAlpha=da;
@@ -917,7 +1047,9 @@ function drawSoldier(e){
  shg.addColorStop(1,'rgba(0,0,0,0)');
  ctx.fillStyle=shg;ctx.beginPath();ctx.arc(0,0,58*bk*u,0,7);ctx.fill();
  ctx.restore();
- var hipY=base-84*u-bob,shY=base-150*u-bob,headY=base-182*u-bob;
+ var breathe=run?0:Math.sin(swayT*2.0+e.phase)*2.2*u;
+ var hipY=base-84*u-bob,shY=base-150*u-bob-breathe,
+     headY=base-182*u-bob*1.25-breathe+(run?Math.sin(ph*2)*2*u:0); /* head bob */
  var hipX=x+leanX*.4,shX=x+leanX;
  /* backpack: peeks out behind shoulders and torso on both sides */
  ctx.fillStyle=e.pack;
@@ -1109,6 +1241,18 @@ function drawSoldier(e){
  ctx.strokeStyle='rgba(15,17,13,.9)';ctx.lineWidth=3.5*u;
  ctx.beginPath();ctx.moveTo(shX-24*u,headY+8*u);ctx.lineTo(shX-11*u,headY+36*u);ctx.stroke();
  ctx.beginPath();ctx.moveTo(shX+24*u,headY+8*u);ctx.lineTo(shX+11*u,headY+36*u);ctx.stroke();
+ /* 3D form shading: key light from upper-left, deep shade right,
+    rim light on the lit edge -- flat sprite reads as a solid body */
+ var shadeG=ctx.createLinearGradient(shX-52*bk*u,0,shX+52*bk*u,0);
+ shadeG.addColorStop(0,'rgba(255,244,214,.16)');
+ shadeG.addColorStop(.34,'rgba(255,255,255,0)');
+ shadeG.addColorStop(.72,'rgba(0,0,0,.10)');
+ shadeG.addColorStop(1,'rgba(0,0,0,.34)');
+ ctx.fillStyle=shadeG;
+ rr(shX-52*bk*u,headY-30*u,104*bk*u,base-headY+30*u,20*u);ctx.fill();
+ ctx.strokeStyle='rgba(255,240,200,.28)';ctx.lineWidth=Math.max(1,2.2*u);
+ ctx.beginPath();ctx.moveTo(shX-46*bk*u,shY+6*u);
+ ctx.quadraticCurveTo(shX-52*bk*u,(shY+base)/2,shX-38*bk*u,base-14*u);ctx.stroke();
  /* hit flash */
  if(e.flash>0){ctx.globalAlpha=da*e.flash*.45;ctx.fillStyle='#d40000';
   rr(x-50*bk*u,headY-32*u,100*bk*u,226*u,18*u);ctx.fill();}
@@ -1183,6 +1327,16 @@ function draw(){
  if(isTest&&!cameraOn){var g=ctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,'#232b28');g.addColorStop(1,'#10140f');
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+ /* parallax dust motes drifting through the air: near motes move
+    faster against the heading than far ones, giving real depth */
+ if(playing){ctx.save();
+  for(var mi=0;mi<34;mi++){
+   var seed=mi*137.5,depth=.25+((mi*53)%10)/13;
+   var mx=((seed-heading*depth*9+swayT*(4+depth*7))%(W+60)+(W+60))%(W+60)-30;
+   var my=((seed*1.7+Math.sin(swayT*.7+mi)*14)%(H*.82)+H*.82)%(H*.82)+H*.06;
+   ctx.fillStyle='rgba(255,246,220,'+(0.05+depth*.10)+')';
+   ctx.beginPath();ctx.arc(mx,my,.8+depth*1.9,0,7);ctx.fill();}
+  ctx.restore();}
  enemies.forEach(project);
  var sorted=enemies.slice().sort(function(a,b){return b.dist-a.dist;});
  sorted.forEach(function(e){if(Math.abs(e.rel)<48)drawSoldier(e);});
@@ -1206,6 +1360,9 @@ function draw(){
    ctx.beginPath();ctx.arc(p.x,p.y,p.r+(1-k)*22,0,7);ctx.fill();}
   else if(p.type==='dust'){ctx.fillStyle='rgba(198,180,152,'+(0.26*k)+')';
    ctx.beginPath();ctx.arc(p.x,p.y,p.r+(1-k)*18,0,7);ctx.fill();}
+  else if(p.type==='ring'){ctx.strokeStyle='rgba(255,225,160,'+(0.75*k)+')';
+   ctx.lineWidth=2;ctx.beginPath();
+   ctx.arc(p.x,p.y,p.r+(1-k)*26,0,7);ctx.stroke();}
   else if(p.type==='shell'){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
    ctx.fillStyle='#d8a93c';ctx.fillRect(-2,-5,4,10);
    ctx.fillStyle='#8a6420';ctx.fillRect(-2,2,4,3);ctx.restore();}});
@@ -1282,7 +1439,9 @@ function frame(now){
    spawnEnemy();spawnTimer=Math.max(1.3,2.9-wave*.17)*rand(.8,1.25);}
   updateAutoAim(dt,now);
   if(firing&&!reloading&&now-lastShot>=86)shoot(now);
-  if(reloading&&now>=reloadEnd){reloading=false;ammo=30;updateHUD();}
+  if(reloading&&now>=reloadEnd){reloading=false;
+   var need=MAG_SIZE-ammo,take=Math.min(need,reserve);
+   ammo+=take;reserve-=take;updateHUD();}
   enemies=enemies.filter(function(e){
    e.flash=Math.max(0,e.flash-dt*7);e.muzzle=Math.max(0,e.muzzle-dt*9);
    e.fade=Math.min(1,(e.fade||0)+dt*1.8);
@@ -1329,7 +1488,14 @@ function frame(now){
     }
     if(e.dist>42)return false; /* left far behind */
    }else if(e.state==='dead'){
+    var prevFall=e.fall;
     e.fall=Math.min(1,e.fall+dt*2.6);
+    if(prevFall<.72&&e.fall>=.72){ /* body hits the ground: dust burst */
+     for(var di=0;di<7;di++)particles.push({type:'dust',
+      x:e.sx+rand(-46,46)*(e.h/205),y:e.baseY+rand(-4,4),
+      vx:rand(-70,70),vy:rand(-46,-10),r:rand(5,11),
+      life:rand(.4,.75),t:0});
+     if(navigator.vibrate){try{navigator.vibrate(22);}catch(err){}}}
     if(e.fall>.55)e.alpha=Math.max(0,e.alpha-dt*1.6);
     if(e.alpha<=0)return false;
    }
@@ -1357,17 +1523,25 @@ function frame(now){
  var walking=(now-lastStepAt<420)||walkHold;
  var swayX=Math.sin(swayT*(walking?7:1.35))*(walking?8:4);
  var swayY=Math.cos(swayT*(walking?8.5:1.7))*(walking?6:3);
- var tilt=reloading?Math.sin(Math.min(1,(1550-(reloadEnd-now))/1550)*Math.PI)*16:0;
+ var reloadK=reloading?clamp(1-(reloadEnd-now)/RELOAD_MS,0,1):0;
+ var reloadCurve=reloading?Math.sin(reloadK*Math.PI):0;
+ var tilt=reloadCurve*20; /* magazine-out / magazine-in dip */
+ if(reloadBarWrap){reloadBarWrap.style.opacity=reloading?1:0;
+  if(reloading&&reloadBar)reloadBar.style.width=Math.round(reloadK*100)+'%';}
+ if(now-lastSoundUiAt>500){lastSoundUiAt=now;updateSoundIndicator();}
  var shx=shake?rand(-1,1)*shake*7:0,shy=shake?rand(-1,1)*shake*6:0;
  if(!playing){aimX=W/2;aimY=H/2;}
  var aimOffX=(aimX-W/2)*.16,aimOffY=(aimY-H/2)*.10;
  rifle.style.transform='translateX(calc(-50% + '+(swayX+shx+aimOffX)+'px)) translateY('+
-  (swayY+shy+recoil*17+aimOffY)+'px) rotate('+(recoil*2.1+tilt+aimOffX*.012)+'deg)';
+  (swayY+shy+recoil*19+aimOffY+reloadCurve*34)+'px) rotate('+
+  (recoil*2.3+tilt+aimOffX*.012)+'deg) rotateX('+(recoil*7+reloadCurve*10)+'deg) scale('+
+  (1+recoil*.028)+')';
  crosshair.style.left=aimX+'px';crosshair.style.top=aimY+'px';
  hitmarker.style.left=aimX+'px';hitmarker.style.top=aimY+'px';
  if(parseFloat(flash.style.opacity||0)>0){
   flash.style.opacity=Math.max(0,parseFloat(flash.style.opacity)-dt*16);
-  glow.style.opacity=flash.style.opacity*.8;}
+  glow.style.opacity=flash.style.opacity*.8;
+  if(muzzleBloom)muzzleBloom.style.opacity=flash.style.opacity*.85;}
  /* shake the canvas only: transforming an ancestor of <video> can make
     the iOS video layer drop its rotation and snap back to vertical */
  canvas.style.transform='translate('+shx+'px,'+shy+'px)';
@@ -1527,7 +1701,7 @@ document.getElementById('recenterBtn').addEventListener('click',function(){
 
 /* ---------- buttons ---------- */
 function bindFire(el){
- function down(e){e.preventDefault();initAudio();
+ function down(e){e.preventDefault();unlockAudio(false);
   try{if(el.setPointerCapture&&e.pointerId!==undefined)
    el.setPointerCapture(e.pointerId);}catch(err){}
   lastFireDown=performance.now();el.classList.add('held');
@@ -1535,7 +1709,7 @@ function bindFire(el){
  function up(){el.classList.remove('held');
   if(!document.querySelector('.fireBtn.held'))firing=false;}
  el.addEventListener('pointerdown',down);
- el.addEventListener('click',function(){initAudio();
+ el.addEventListener('click',function(){unlockAudio(false);
   if(playing&&performance.now()-lastFireDown>350&&!reloading)shoot(performance.now());});
  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
  el.addEventListener('pointerleave',up);
@@ -1544,7 +1718,7 @@ function bindFire(el){
 bindFire(document.getElementById('fireL'));
 bindFire(document.getElementById('fireR'));
 function bindWalk(){
- function down(e){e.preventDefault();initAudio();walkBtn.classList.add('held');
+ function down(e){e.preventDefault();unlockAudio(false);walkBtn.classList.add('held');
   if(playing)walkHold=true;}
  function up(){walkBtn.classList.remove('held');walkHold=false;}
  walkBtn.addEventListener('pointerdown',down);
@@ -1555,10 +1729,21 @@ function bindWalk(){
 }
 bindWalk();
 document.getElementById('reloadBtn').addEventListener('click',function(){
- initAudio();startReload();});
+ unlockAudio(false);startReload();});
+soundStateEl.addEventListener('pointerdown',function(e){
+ e.preventDefault();e.stopPropagation();
+ if(muted){muted=false;
+  document.getElementById('muteBtn').textContent='🔊 SOUND';}
+ unlockAudio(true);
+ /* audible test: one real shot sound so volume can be checked */
+ setTimeout(function(){if(AC&&AC.state==='running')sndShot();},190);
+ if(navigator.vibrate){try{navigator.vibrate(20);}catch(err){}}
+});
 document.getElementById('muteBtn').addEventListener('click',function(){
  muted=!muted;this.textContent=muted?'🔇 MUTED':'🔊 SOUND';
- if(master)master.gain.value=muted?0:.9;});
+ if(!muted)unlockAudio(true);
+ if(master)master.gain.value=muted?0:1.0;
+ updateSoundIndicator();});
 stage.addEventListener('contextmenu',function(e){e.preventDefault();});
 window.addEventListener('keydown',function(e){
  if(e.code==='Space'&&playing&&!e.repeat){e.preventDefault();initAudio();firing=true;
@@ -1576,7 +1761,7 @@ document.addEventListener('gesturestart',function(e){e.preventDefault();});
 
 /* ---------- start: camera mandatory ---------- */
 function resetGame(){
- hp=100;ammo=30;score=0;kills=0;wave=1;killsThisWave=0;
+ hp=100;ammo=MAG_SIZE;reserve=600;score=0;kills=0;wave=1;killsThisWave=0;
  enemies=[];particles=[];tracers=[];popups=[];lockTarget=null;
  px=0;py=0;steps=0;walked=0;spawnMark=0;walkAcc=0;
  reloading=false;firing=false;walkHold=false;spawnTimer=.4;
@@ -1618,7 +1803,7 @@ function enableGame(){
     before any await, then wait for both with allSettled. */
  if(starting)return;starting=true;
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
- initAudio();
+ unlockAudio(true); /* create+resume+click inside this tap (iOS) */
  var jobs=fireSensorPermissions();
  var camPromise;
  if(cameraOn)camPromise=Promise.resolve(true);
@@ -1656,7 +1841,7 @@ function startGame(){
  if(starting)return;
  locked=true;
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
- initAudio();
+ unlockAudio(true); /* re-unlock + confirmation click on START too */
  try{
   var p=document.documentElement.requestFullscreen&&
    document.documentElement.requestFullscreen({navigationUI:'hide'});
@@ -1728,7 +1913,8 @@ if(isTest){
    stageTransform:stage.style.transform};},
   tilt:function(g){onOrientation({gamma:g,beta:90,alpha:0});},
   state:function(){return{playing:playing,heading:heading,steps:steps,
-   walked:walked,ammo:ammo,kills:kills,side:side,flipView:flipView,
+   walked:walked,ammo:ammo,reserve:reserve,magSize:MAG_SIZE,reloading:reloading,
+   audioState:AC?AC.state:'none',muted:muted,kills:kills,side:side,flipView:flipView,
    stageAngle:stageAngle,extra:extra,locked:locked,
    enemies:enemies.map(function(e){
     return{rel:Math.round(e.rel),dist:+e.dist.toFixed(1),hold:+(e.holdDist||0).toFixed(1),hp:e.hp,maxHp:e.maxHp,type:e.typeName,state:e.state};}),
