@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:,">
 <title>AR Camera Gun Game</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;overflow:hidden;background:#000}
+  html,body{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden;background:#000}
   body{font-family:Rajdhani,"Segoe UI",system-ui,sans-serif;color:#fff;overscroll-behavior:none}
   button{font-family:inherit;cursor:pointer}
 
@@ -21,9 +25,9 @@
      per stage angle, so the game is always landscape even with the
      phone's auto-rotate OFF. layout() in JS sets size/transform and
      NEVER changes which side is shown. */
-  #root{position:fixed;inset:0;overflow:hidden;background:#000}
+  #root{position:fixed;inset:0;width:100dvw;height:100dvh;overflow:hidden;background:#000}
   #stage{
-    position:absolute;left:0;top:0;width:100vw;height:100vh;
+    position:absolute;left:0;top:0;width:100dvw;height:100dvh;
     transform-origin:0 0;
     overflow:hidden;background:#060809;
     touch-action:none;user-select:none;-webkit-user-select:none;
@@ -56,14 +60,6 @@
     background:radial-gradient(ellipse at 50% 62%,rgba(255,205,120,.55) 0%,rgba(255,150,50,.28) 34%,rgba(255,110,30,.10) 58%,transparent 78%)}
   #rifleGloss{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:.55;
     background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.14) 46%,rgba(255,220,170,.20) 52%,transparent 68%)}
-  #soundState{position:absolute;top:calc(50px + var(--sa-t,0px));right:calc(10px + var(--sa-r,0px));z-index:30;
-    min-height:34px;padding:5px 12px;border-radius:17px;touch-action:none;
-    border:1.5px solid rgba(255,190,80,.85);background:rgba(60,38,0,.62);color:#ffe2ae;
-    font-size:11.5px;font-weight:800;letter-spacing:1.6px;text-shadow:0 1px 3px #000;
-    box-shadow:0 0 12px rgba(255,170,40,.35)}
-  #soundState.on{border-color:rgba(70,255,150,.95);background:rgba(4,52,28,.66);color:#baffd8;
-    box-shadow:0 0 14px rgba(50,255,140,.45)}
-  #soundState.muted{border-color:rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:rgba(255,255,255,.75);box-shadow:none}
   #reloadBarWrap{position:absolute;left:50%;bottom:calc(24% + var(--sa-b,0px));transform:translateX(-50%);
     width:min(240px,44vw);z-index:9;pointer-events:none;opacity:0;transition:opacity .15s;text-align:center;
     font-family:Oswald,sans-serif;font-size:13px;font-weight:700;letter-spacing:3px;text-shadow:0 1px 4px #000}
@@ -116,7 +112,7 @@
   /* ===== FIRE BUTTONS (semi-transparent, both sides) ===== */
   .fireBtn{
     position:absolute;bottom:calc(5% + var(--sa-b,0px));z-index:10;
-    width:104px;height:104px;border-radius:50%;
+    width:96px;height:96px;border-radius:50%;
     border:2px solid rgba(255,90,70,.65);
     background:radial-gradient(circle at 50% 42%,rgba(255,70,45,.34),rgba(120,10,5,.30) 70%);
     color:#fff;font-family:Oswald,sans-serif;font-size:19px;font-weight:700;letter-spacing:2.5px;
@@ -130,43 +126,45 @@
   #fireR{right:calc(3.2% + var(--sa-r,0px))}
   .fireBtn.held{background:radial-gradient(circle at 50% 42%,rgba(255,110,70,.62),rgba(170,20,8,.5) 72%);
     transform:scale(.94);border-color:rgba(255,160,130,.95)}
-  @container (max-height:430px){.fireBtn{width:88px;height:88px;font-size:16px}}
+  @container (max-height:430px){.fireBtn{width:84px;height:84px;font-size:15px}}
 
   /* ===== TINY HUD ===== */
   #hud{position:absolute;top:calc(8px + var(--sa-t,0px));left:calc(12px + var(--sa-l,0px));z-index:9;pointer-events:none;
-    font-size:13px;font-weight:700;letter-spacing:1.2px;line-height:1.35;
+    font-size:12px;font-weight:700;letter-spacing:1.2px;line-height:1.3;
     text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.8)}
   #hud .row{display:flex;gap:12px;align-items:center}
-  #hpBarWrap{width:96px;height:6px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);border-radius:3px;overflow:hidden}
+  #hpBarWrap{width:72px;height:6px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);border-radius:3px;overflow:hidden}
   #hpBar{height:100%;width:100%;background:linear-gradient(90deg,#37e08b,#8dff57);transition:width .18s}
-  #hud .ammo{font-family:Oswald,sans-serif;font-size:26px;line-height:1;text-shadow:0 2px 6px #000}
+  #hud .ammo{font-family:Oswald,sans-serif;font-size:22px;line-height:1;text-shadow:0 2px 6px #000}
   #hud .ammo.low{color:#ff6b5e}
   #hud .lbl{opacity:.75;font-size:10px;letter-spacing:2px}
   #topBtns{position:absolute;top:calc(8px + var(--sa-t,0px));right:calc(10px + var(--sa-r,0px));z-index:10;display:flex;gap:6px}
-  .miniBtn{min-height:36px;min-width:44px;padding:4px 10px;border-radius:18px;
-    border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.34);color:#fff;
-    font-size:11px;font-weight:700;letter-spacing:1.5px;text-shadow:0 1px 3px #000;touch-action:none}
+  .miniBtn{width:38px;height:38px;padding:0;border-radius:50%;
+    border:1px solid rgba(255,255,255,.30);background:rgba(0,0,0,.26);color:#fff;
+    font-size:16px;font-weight:700;line-height:1;text-shadow:0 1px 3px #000;touch-action:none;
+    display:flex;align-items:center;justify-content:center}
+  .miniBtn.off{opacity:.45}
   .miniBtn:active{background:rgba(255,255,255,.28)}
-  #reloadBtn{position:absolute;right:calc(3.6% + var(--sa-r,0px));bottom:calc(5% + 116px + var(--sa-b,0px));z-index:10}
-  @container (max-height:430px){#reloadBtn{bottom:calc(5% + 98px + var(--sa-b,0px))}}
-  #autoAim{position:absolute;top:calc(54px + var(--sa-t,0px));left:50%;transform:translateX(-50%);z-index:9;
-    padding:3px 14px;border-radius:14px;border:1px solid rgba(255,90,70,.55);
-    background:rgba(0,0,0,.38);font-size:11.5px;font-weight:700;letter-spacing:2.5px;
-    text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .25s}
-  #autoAim.locked{border-color:rgba(255,70,50,.95);color:#ffd9d2;
-    box-shadow:0 0 14px rgba(255,60,40,.35)}
+  #reloadBtn{position:absolute;right:calc(3.6% + var(--sa-r,0px));bottom:calc(5% + 112px + var(--sa-b,0px));z-index:10;width:42px;height:42px;font-size:19px}
+  @container (max-height:430px){#reloadBtn{bottom:calc(5% + 96px + var(--sa-b,0px))}}
   #waveToast{position:absolute;top:calc(13% + var(--sa-t,0px));left:50%;transform:translateX(-50%);z-index:8;
     font-family:Oswald,sans-serif;font-size:26px;font-weight:700;letter-spacing:6px;
     text-shadow:0 2px 10px #000;opacity:0;pointer-events:none;white-space:nowrap}
 
   /* ===== OVERLAYS ===== */
   .overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;
-    align-items:center;justify-content:center;text-align:center;gap:6px;overflow:hidden;
-    padding:calc(12px + var(--sa-t,0px)) calc(18px + var(--sa-r,0px)) calc(12px + var(--sa-b,0px)) calc(18px + var(--sa-l,0px));
+    align-items:center;justify-content:center;text-align:center;gap:10px;overflow:hidden;
+    padding:calc(10px + var(--sa-t,0px)) calc(16px + var(--sa-r,0px)) calc(10px + var(--sa-b,0px)) calc(16px + var(--sa-l,0px));
     background:linear-gradient(180deg,rgba(4,8,7,.96),rgba(4,8,7,.93) 45%,rgba(4,8,7,.97))}
+  #startScreen{background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.34) 45%,rgba(0,0,0,.66))}
+  #fsHint{margin:0;font-size:12px;font-weight:700;letter-spacing:.4px;color:#ffe2ae;
+    text-shadow:0 1px 4px #000}
+  #fsHint[hidden]{display:none}
+  #flipBtnStart{position:absolute;right:calc(10px + var(--sa-r,0px));
+    bottom:calc(10px + var(--sa-b,0px));width:auto;height:34px;padding:0 14px;
+    border-radius:17px;font-size:12px;letter-spacing:1.5px}
   .overlay.hidden{display:none}
-  .kicker{font-size:11px;letter-spacing:5px;font-weight:700;color:#9fd8b4}
-  h1{margin:0;font-family:Oswald,sans-serif;font-size:clamp(38px,9vh,64px);font-size:clamp(36px,12cqh,64px);line-height:1;
+  h1{margin:0;font-family:Oswald,sans-serif;font-size:clamp(40px,10vh,72px);font-size:clamp(38px,15cqh,76px);line-height:1;
      letter-spacing:4px;font-weight:700;text-shadow:0 4px 24px rgba(0,0,0,.8)}
   h1 .red{color:#ff4b3a}
   .sub{max-width:560px;font-size:15px;font-weight:600;color:rgba(255,255,255,.88);line-height:1.45;margin:0}
@@ -181,10 +179,6 @@
   .startBtns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center}
   .soundBtn{background:linear-gradient(180deg,#22c55e,#137a3a);font-size:20px;
     box-shadow:0 8px 30px rgba(34,197,94,.45),inset 0 1px 0 rgba(255,255,255,.4)}
-  #soundTestStatus{margin:2px 0 0;min-height:19px;font-size:13.5px;font-weight:700;
-    color:#ffe2ae;text-shadow:0 1px 3px #000;max-width:640px;line-height:1.35}
-  #soundTestStatus.ok{color:#7dffb0}
-  #soundTestStatus.blocked{color:#ffb0a5}
   .safety{font-size:11.5px;color:rgba(255,255,255,.66);font-weight:600;max-width:540px;line-height:1.45;margin:2px 0 0}
   #finalScore{font-family:Oswald,sans-serif;font-size:30px;letter-spacing:3px}
 
@@ -198,24 +192,27 @@
   #walkBtn.held{background:rgba(20,110,60,.62);transform:translateX(-50%) scale(.95)}
   .phoneIco{font-size:54px;line-height:1}
   #stage.gated #hud,#stage.gated #topBtns,#stage.gated #reloadBtn,
-  #stage.gated .fireBtn,#stage.gated #walkBtn,#stage.gated #crosshair,#stage.gated #autoAim,
-  #stage.gated #rifleWrap,#stage.gated #waveToast,#stage.gated #soundState,
+  #stage.gated .fireBtn,#stage.gated #walkBtn,#stage.gated #crosshair,
+  #stage.gated #rifleWrap,#stage.gated #waveToast,
   #stage.gated #reloadBarWrap,#stage.gated #muzzleBloom{display:none!important}
+  /* before the mission starts (and after it ends) the start screen is
+     clean: no HUD, FIRE, rifle or corner buttons showing through */
+  #stage.pregame #hud,#stage.pregame #topBtns,#stage.pregame #reloadBtn,
+  #stage.pregame .fireBtn,#stage.pregame #walkBtn,#stage.pregame #crosshair,
+  #stage.pregame #hitmarker,#stage.pregame #rifleWrap,#stage.pregame #waveToast,
+  #stage.pregame #reloadBarWrap,#stage.pregame #muzzleBloom{display:none!important}
   #desktopGate{background:#070b09}
 
   /* stage is always logical landscape: size overlay type by stage height */
   @container (max-height:430px){
     .overlay{gap:4px}
-    .kicker{font-size:10px}
-    h1{font-size:32px}
+    h1{font-size:40px}
     .sub{font-size:12.5px;line-height:1.3;max-width:680px}
     .how{gap:5px;max-width:720px}
     .how span{font-size:11px;padding:3px 9px}
     .bigBtn{min-height:44px;font-size:19px;padding:8px 40px;margin-top:2px}
     .soundBtn{font-size:16px;padding:8px 26px}
-    #soundTestStatus{font-size:11.5px;min-height:15px}
     .safety{font-size:10.5px;line-height:1.3;max-width:680px}
-    #flipBtnStart{min-height:36px!important;padding:5px 16px!important;font-size:11.5px!important}
     .phoneIco{font-size:32px}
   }
 </style>
@@ -223,7 +220,7 @@
 <body>
 <div id="saProbe" aria-hidden="true"></div>
 <div id="root">
-<div id="stage">
+<div id="stage" class="pregame">
   <div id="view">
     <video id="cam" playsinline muted autoplay></video>
     <canvas id="game"></canvas>
@@ -363,25 +360,19 @@
   <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
 
   <div id="hud">
-    <div class="row"><span>HP <span id="hpNum">100</span></span><div id="hpBarWrap"><div id="hpBar"></div></div></div>
-    <div class="row"><span class="ammo" id="ammo">60<span style="opacity:.65;font-size:14px"> / 60</span></span>
-      <span><span class="lbl">RESERVE</span> <span id="reserve">600</span></span>
-      <span><span class="lbl">SCORE</span> <span id="score">0</span></span>
-      <span><span class="lbl">WAVE</span> <span id="wave">1</span></span></div>
-    <div class="row"><span>🚶 <span id="dist">0m</span></span>
-      <span><span class="lbl">STEPS</span> <span id="steps">0</span></span>
-      <span><span class="lbl">KILLS</span> <span id="kills">0</span></span></div>
+    <div class="row"><span>HP <span id="hpNum">100</span></span><div id="hpBarWrap"><div id="hpBar"></div></div>
+      <span><span class="lbl">SCORE</span> <span id="score">0</span></span></div>
+    <div class="row"><span class="ammo" id="ammo">60<span style="opacity:.65;font-size:13px"> / 60</span></span></div>
   </div>
   <div id="waveToast">WAVE 1</div>
-  <div id="autoAim">🎯 AUTO AIM · SEARCHING</div>
 
   <div id="topBtns">
-    <button class="miniBtn" id="flipBtn" type="button" aria-label="Flip view">⇅ FLIP</button>
-    <button class="miniBtn" id="recenterBtn" type="button">◎ CENTER</button>
-    <button class="miniBtn" id="muteBtn" type="button">🔊 SOUND</button>
+    <button class="miniBtn" id="flipBtn" type="button" aria-label="Flip view" title="Flip view">⇅</button>
+    <button class="miniBtn" id="recenterBtn" type="button" aria-label="Recenter aim" title="Recenter aim">◎</button>
+    <button class="miniBtn" id="musicBtn" type="button" aria-label="Music on or off" aria-pressed="true" title="Music">🎵</button>
+    <button class="miniBtn" id="muteBtn" type="button" aria-label="Sound on or off" title="Sound">🔊</button>
   </div>
-  <button class="miniBtn" id="reloadBtn" type="button">↻ RELOAD</button>
-  <button id="soundState" type="button" aria-label="Sound status, tap to test sound">🔊 SOUND: TAP TO ENABLE</button>
+  <button class="miniBtn" id="reloadBtn" type="button" aria-label="Reload" title="Reload">↻</button>
   <div id="reloadBarWrap">RELOADING<div id="reloadBarTrack"><div id="reloadBar"></div></div></div>
 
   <button id="walkBtn" type="button" aria-label="Walk forward">🚶 WALK<small>HOLD TO MOVE FORWARD</small></button>
@@ -389,30 +380,21 @@
   <button class="fireBtn" id="fireR" type="button" aria-label="Fire right"><span class="ico">◎</span>FIRE<small>HOLD</small></button>
 
   <div class="overlay" id="startScreen">
-    <div class="kicker">MOBILE AR · CAMERA SHOOTER</div>
     <h1>AR <span class="red">STRIKE</span></h1>
-    <p class="sub">Turn your camera on, then <b>walk for real</b> — enemy soldiers are all around you. Walking brings them closer, and turning your phone reveals the ones at your sides. Hold <b>FIRE</b> to shoot.</p>
-    <div class="how">
-      <span>📷 Step 1: ENABLE CAMERA</span><span>🚶 Walk = enemies closer</span>
-      <span>📱 Turn phone = aim</span><span>🔴 Hold FIRE = automatic</span><span>🎯 Auto aim locks on, switches after a kill</span><span>🔒 Step 2: START locks view — never flips itself</span><span>🔫 60-round magazine · armored targets</span><span>🔊 First tap TAP FOR SOUND — hear the gunshot</span>
-    </div>
     <div class="startBtns">
       <button class="bigBtn soundBtn" id="soundTestBtn" type="button">🔊 TAP FOR SOUND</button>
       <button class="bigBtn" id="startBtn" type="button">▶ ENABLE CAMERA</button>
     </div>
-    <p id="soundTestStatus">Tap TAP FOR SOUND first — you should hear a loud gunshot before the mission starts. Volume up, silent switch off.</p>
-    <p class="safety" id="enableStatus">Tap ENABLE CAMERA and allow camera + motion. Then hold the phone landscape and tap START — the view locks to that side for the whole game.</p>
-    <button class="miniBtn" id="flipBtnStart" type="button" style="min-height:44px;padding:8px 22px;font-size:13px">⇅ VIEW UPSIDE DOWN? TAP FLIP · LONG-PRESS = CAMERA ROTATION</button>
-    <p class="safety">⚠ Play in a safe open area — not on roads or stairs. Never aim at real people; the enemies are fictional soldiers. Camera video stays on your phone. If motion is unavailable, drag to look and use the WALK button.</p>
+    <p class="safety">⚠ Safe open area only — never aim at real people.</p>
+    <p id="fsHint" hidden>For full screen, open in Safari/Chrome</p>
+    <button class="miniBtn" id="flipBtnStart" type="button" aria-label="Flip view. Long-press for camera rotation" title="Flip view">⇅ FLIP</button>
   </div>
 
   <div class="overlay hidden" id="overScreen">
-    <div class="kicker">MISSION OVER</div>
     <h1>YOU <span class="red">DIED</span></h1>
     <div id="finalScore">SCORE 0</div>
     <p class="sub" id="finalStats"></p>
     <button class="bigBtn" id="restartBtn" type="button">↻ PLAY AGAIN</button>
-    <p class="safety">Tip: enemies advance slowly, then stop at range, strafe and shoot — keep FIRE held, auto aim switches targets for you, and turn your phone toward the LOCK marker.</p>
   </div>
 
   <div class="overlay hidden" id="desktopGate">
@@ -441,22 +423,20 @@
 "use strict";
 var root=document.getElementById('root'),stage=document.getElementById('stage'),view=document.getElementById('view'),
  startScreenEl=document.getElementById('startScreen'),startBtn=document.getElementById('startBtn'),
- enableStatus=document.getElementById('enableStatus'),saProbe=document.getElementById('saProbe'),
+ fsHintEl=document.getElementById('fsHint'),saProbe=document.getElementById('saProbe'),
  video=document.getElementById('cam'),canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),
  rifle=document.getElementById('rifleWrap'),flash=document.getElementById('muzzleFlash'),
  glow=document.getElementById('muzzleGlow'),crosshair=document.getElementById('crosshair'),
  hitmarker=document.getElementById('hitmarker'),hpNum=document.getElementById('hpNum'),
  hpBar=document.getElementById('hpBar'),ammoEl=document.getElementById('ammo'),
- scoreEl=document.getElementById('score'),waveEl=document.getElementById('wave'),
+ scoreEl=document.getElementById('score'),
  waveToast=document.getElementById('waveToast'),dmgFlash=document.getElementById('dmgFlash'),
- lowHp=document.getElementById('lowHp'),distEl=document.getElementById('dist'),
- stepsEl=document.getElementById('steps'),killsEl=document.getElementById('kills'),
- walkBtn=document.getElementById('walkBtn'),autoAimEl=document.getElementById('autoAim'),
- soundStateEl=document.getElementById('soundState'),muzzleBloom=document.getElementById('muzzleBloom'),
- reserveEl=document.getElementById('reserve'),reloadBarWrap=document.getElementById('reloadBarWrap'),
+ lowHp=document.getElementById('lowHp'),
+ walkBtn=document.getElementById('walkBtn'),
+ muzzleBloom=document.getElementById('muzzleBloom'),
+ reloadBarWrap=document.getElementById('reloadBarWrap'),
  reloadBar=document.getElementById('reloadBar'),
- soundTestBtn=document.getElementById('soundTestBtn'),
- soundTestStatus=document.getElementById('soundTestStatus');
+ soundTestBtn=document.getElementById('soundTestBtn');
 
 var isTest=/[?&]test=1/.test(location.search);
 var ua=navigator.userAgent||'';
@@ -467,6 +447,31 @@ if(!isMobile&&!isTest){
  stage.classList.add('gated');
  document.getElementById('startScreen').classList.add('hidden');
 }
+/* Facebook / Meta in-app webviews often cannot hide their own bars:
+   show one small hint line there, but never block play. */
+var inAppBrowser=/FBAN|FBAV|FB_IAB|FBIOS|FB4A|Instagram|Messenger/i.test(ua);
+function showFsHint(){if(inAppBrowser&&fsHintEl)fsHintEl.hidden=false;}
+if(inAppBrowser&&!document.fullscreenEnabled&&!document.webkitFullscreenEnabled)
+ showFsHint();
+/* True fullscreen on the first tap, where the browser supports it.
+   screen.orientation.lock is deliberately NOT used: it can rotate to
+   the opposite landscape and flip the view by itself. */
+function goFullscreen(){
+ try{
+  if(document.fullscreenElement||document.webkitFullscreenElement)return;
+  var el=document.documentElement;
+  var req=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!req){showFsHint();return;}
+  var pr;
+  try{pr=req.call(el,{navigationUI:'hide'});}
+  catch(e){pr=req.call(el);}
+  if(pr&&pr.catch)pr.catch(function(){showFsHint();});
+ }catch(e){showFsHint();}
+}
+document.addEventListener('fullscreenchange',function(){
+ setTimeout(layout,60);setTimeout(layout,300);});
+document.addEventListener('webkitfullscreenchange',function(){
+ setTimeout(layout,60);setTimeout(layout,300);});
 
 var W=960,H=540,DPR=1;
 /* ===== ORIENTATION MODEL (Claude guidance, user rule on top) =====
@@ -569,8 +574,9 @@ function cycleExtra(){ /* long-press FLIP: hidden insurance, persisted */
  try{localStorage.setItem('ar-strike-extra',String(extra));}catch(e){}
  layoutCam();
  if(playing)toast('CAMERA ROTATION '+extra+'°');
- else if(enableStatus)enableStatus.textContent=
-  'Camera rotation set to '+extra+'°. Tap FLIP for view side, long-press FLIP to cycle camera rotation.';
+ else{var fb=document.getElementById('flipBtnStart');
+  if(fb){fb.textContent='⇅ '+extra+'°';
+   setTimeout(function(){fb.textContent='⇅ FLIP';},1400);}}
 }
 /* resize/orientation only re-fit the SAME locked side, never flip it */
 if(window.ResizeObserver)new ResizeObserver(function(){layout();}).observe(root);
@@ -610,21 +616,23 @@ var AC=null,master=null,verb=null,noiseBuf=null,lastVibrateAt=0,lastSoundUiAt=0;
 var htmlPool=[],htmlPoolIdx=0,htmlAudioReady=false,htmlAudioBlocked=false,
  poolUnlocked=false;
 function updateSoundIndicator(){
- if(!soundStateEl)return;
- if(muted){soundStateEl.textContent='🔇 SOUND MUTED — TAP FOR ON';
-  soundStateEl.className='muted';return;}
- /* green ONLY once a play() promise resolved or the context runs */
- if(htmlAudioReady||(AC&&AC.state==='running')){
-  soundStateEl.textContent='● SOUND ON';soundStateEl.className='on';}
- else if(htmlAudioBlocked){
-  soundStateEl.textContent='⚠ SOUND BLOCKED — TAP AGAIN';
-  soundStateEl.className='';}
- else{soundStateEl.textContent='🔊 SOUND: TAP TO ENABLE';
-  soundStateEl.className='';}
+ var mb=document.getElementById('muteBtn');
+ if(mb){mb.textContent=muted?'🔇':'🔊';
+  mb.className='miniBtn'+(muted?' off':'');}
+ if(!soundTestBtn)return;
+ /* SOUND ON only once a play() promise resolved or the context runs */
+ if(!muted&&(htmlAudioReady||(AC&&AC.state==='running')))
+  soundTestBtn.textContent='● SOUND ON';
+ else if(!muted&&htmlAudioBlocked)
+  soundTestBtn.textContent='⚠ TAP AGAIN FOR SOUND';
+ else soundTestBtn.textContent='🔊 TAP FOR SOUND';
 }
 function setSoundStatus(txt,cls){
- if(!soundTestStatus)return;
- soundTestStatus.textContent=txt;soundTestStatus.className=cls||'';
+ if(!soundTestBtn)return;
+ if(cls==='ok'||htmlAudioReady||(AC&&AC.state==='running'&&!muted))
+  soundTestBtn.textContent='● SOUND ON';
+ else if(cls==='blocked')
+  soundTestBtn.textContent='⚠ TAP AGAIN FOR SOUND';
 }
 /* Synthesise a real gunshot WAV in code: noise crack + body + low
    thump + two echo slaps, soft-clipped and normalised loud. */
@@ -745,7 +753,7 @@ function playHtmlShot(isTest){
 /* Full loud test shot through BOTH engines, inside the tap. */
 function testSound(){
  if(muted){muted=false;
-  document.getElementById('muteBtn').textContent='🔊 SOUND';}
+  document.getElementById('muteBtn').textContent='🔊';}
  setSoundStatus('🔊 Playing test shot…','');
  initAudio();
  if(master)master.gain.value=.85;
@@ -763,6 +771,7 @@ function testSound(){
  if(!res)setSoundStatus(
   '⚠ Sound blocked — tap again, volume up, silent switch off','blocked');
  if(navigator.vibrate){try{navigator.vibrate(20);}catch(e){}}
+ syncMusic(); /* if this unmuted mid-mission, bring the beat back */
 }
 try{ensureHtmlPool();}catch(e){} /* preload the WAV pool up front */
 
@@ -824,9 +833,10 @@ function initAudio(){
 function unlockAudio(withClick){
  initAudio();
  if(!muted){ensureHtmlPool();unlockHtmlPool(null);}
- if(!AC)return;
+ if(!AC){syncMusic();return;}
  var done=function(){playSilentUnlock();updateSoundIndicator();
-  if(withClick&&AC.state==='running')playConfirmClick();};
+  if(withClick&&AC.state==='running')playConfirmClick();
+  syncMusic();};
  if(AC.state==='running'){done();return;}
  try{var r=AC.resume();
   if(r&&r.then)r.then(done).catch(function(){updateSoundIndicator();});
@@ -845,7 +855,8 @@ function ensureAudioRunning(){
  return true;
 }
 document.addEventListener('visibilitychange',function(){
- if(!document.hidden&&AC&&AC.state!=='running')ensureAudioRunning();
+ if(document.hidden)pauseMusicPlayback();
+ else{if(AC&&AC.state!=='running')ensureAudioRunning();syncMusic();}
 });
 window.addEventListener('pointerdown',function(){
  if(AC&&AC.state!=='running')ensureAudioRunning();
@@ -904,6 +915,217 @@ function sndReload(){noise(.05,'bandpass',1800,3,.4,0,.15);noise(.06,'lowpass',5
  noise(.04,'bandpass',3000,4,.45,1.22,.2);noise(.05,'bandpass',2100,3,.55,1.40,.3);
  noise(.06,'bandpass',1600,3,.6,1.52,.35);tone(.06,'square',300,140,.12,1.52);}
 
+/* ---------- mission music: ORIGINAL Punjabi hip-hop style beat ----------
+   Composed and synthesised in code (no recording, melody or lyrics
+   copied): dhol-like drum pattern, deep bass, tumbi-style pluck riff
+   at 95 BPM, 4 bars, seamless loop. Same dual-audio approach as the
+   gunshots: a generated WAV loop through HTMLAudio (volume well
+   below the gunshots), with a WebAudio sequencer fallback if the
+   HTMLAudio play is blocked. Starts when the mission starts, loops
+   during play, stops immediately at game over, restarts next mission. */
+var MUSIC_BPM=95,MUSIC_STEPS=64; /* 4 bars of 16ths */
+var MUSIC_DHOL=[0,3,6,8,11,14];            /* low dhol strokes / bar */
+var MUSIC_TAK=[4,7,12,15];                 /* high rim strokes / bar */
+var MUSIC_CLAP=[4,12];
+var MUSIC_ROOTS=[73.42,73.42,58.27,65.41]; /* D, D, Bb, C (deep bass) */
+/* original tumbi-style pluck riff, D minor pentatonic (0 = rest) */
+var MUSIC_RIFF=[
+ 587.33,0,698.46,783.99,0,0,880,0,783.99,0,698.46,587.33,0,0,1046.5,0,
+ 587.33,0,587.33,698.46,0,0,783.99,0,880,0,1046.5,880,0,0,783.99,0,
+ 698.46,0,587.33,698.46,0,0,932.33,0,880,0,783.99,698.46,0,0,587.33,0,
+ 783.99,0,880,1046.5,0,0,880,0,783.99,0,698.46,783.99,0,0,880,0];
+var musicOn=true,musicWanted=false,musicPlaying=false,musicEngine=null;
+var musicEl=null,musicUrl=null,webMusicTimer=null,webMusicStep=0,nextWebStepAt=0;
+function updateMusicBtn(){
+ var b=document.getElementById('musicBtn');if(!b)return;
+ b.textContent='🎵';
+ b.className='miniBtn'+(musicOn?'':' off');
+ b.setAttribute('aria-pressed',musicOn?'true':'false');
+}
+function encodeWavUrl(buf,sr){
+ var n=buf.length,bytes=new Uint8Array(44+n*2),dv=new DataView(bytes.buffer),i;
+ function wstr(off,str){for(var k=0;k<str.length;k++)
+  dv.setUint8(off+k,str.charCodeAt(k));}
+ wstr(0,'RIFF');dv.setUint32(4,36+n*2,true);wstr(8,'WAVE');
+ wstr(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);
+ dv.setUint16(22,1,true);dv.setUint32(24,sr,true);
+ dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);
+ dv.setUint16(34,16,true);wstr(36,'data');dv.setUint32(40,n*2,true);
+ for(i=0;i<n;i++){
+  var v=Math.max(-1,Math.min(1,buf[i]));
+  dv.setInt16(44+i*2,Math.round(v*32767),true);
+ }
+ try{return URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));}
+ catch(e){
+  var bin='',CH=8192;
+  for(i=0;i<bytes.length;i+=CH)
+   bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));
+  return 'data:audio/wav;base64,'+btoa(bin);
+ }
+}
+function makeMusicWavUrl(){
+ try{
+  var sr=22050,stepDur=60/MUSIC_BPM/4,dur=stepDur*MUSIC_STEPS;
+  var n=Math.round(sr*dur),buf=new Float32Array(n);
+  var seed=22222;
+  function rnd(){seed=(seed*1103515245+12345)&0x7fffffff;
+   return seed/0x40000000-1;}
+  function addTone(start,d,f0,f1,gain,tau,harmonics){
+   var s0=Math.round(start*sr),len=Math.floor(d*sr),phase=0,i,t,f,env,v,h;
+   for(i=0;i<len;i++){t=i/sr;
+    f=f0*Math.pow(f1/f0,Math.min(t/d,1));
+    phase+=2*Math.PI*f/sr;
+    env=(1-Math.exp(-t/.003))*Math.exp(-t/tau);
+    v=0;
+    for(h=0;h<harmonics.length;h++)
+     v+=harmonics[h][1]*Math.sin(phase*harmonics[h][0]);
+    buf[(s0+i)%n]+=v*gain*env;
+   }
+  }
+  function addNoise(start,d,kind,gain,tau){
+   var s0=Math.round(start*sr),len=Math.floor(d*sr),i,t,x,lp=0,lp2=0,v;
+   var aFast=kind==='low'?.16:.55,aSlow=.045;
+   for(i=0;i<len;i++){t=i/sr;x=rnd();
+    lp+=aFast*(x-lp);lp2+=aSlow*(x-lp2);
+    v=kind==='low'?lp*2.2:kind==='high'?(x-lp)*.9:(lp-lp2)*2.4;
+    buf[(s0+i)%n]+=v*gain*(1-Math.exp(-t/.002))*Math.exp(-t/tau);
+   }
+  }
+  var step,bar,s,t0,root;
+  for(step=0;step<MUSIC_STEPS;step++){
+   bar=Math.floor(step/16);s=step%16;t0=step*stepDur;root=MUSIC_ROOTS[bar];
+   if(MUSIC_DHOL.indexOf(s)>=0||(bar===3&&s===15)){ /* dhol + end fill */
+    var acc=(s===0||s===8)?1:.82;
+    addTone(t0,.38,165,66,.85*acc,.11,[[1,1],[2,.35],[3,.12]]);
+    addNoise(t0,.08,'low',.30*acc,.03);
+    /* deep bass locked to the dhol, octave lift mid-bar */
+    addTone(t0,.45,root*(s===6?2:1),root*(s===6?2:1),.50,.16,
+     [[1,1],[2,.55],[3,.22]]);
+   }
+   if(MUSIC_TAK.indexOf(s)>=0){
+    addNoise(t0,.05,'high',(s===4||s===12)?.20:.12,.018);
+    addTone(t0,.06,980,720,.10,.02,[[1,1],[2,.3]]);
+   }
+   if(MUSIC_CLAP.indexOf(s)>=0){
+    addNoise(t0,.14,'band',.34,.05);
+    addNoise(t0+.018,.12,'band',.26,.05);
+    addNoise(t0+.036,.16,'band',.30,.07);
+   }
+   if(s%2===0)addNoise(t0,.035,'high',s%4===2?.075:.04,.014); /* shaker */
+   if(MUSIC_RIFF[step]){
+    addTone(t0,.30,MUSIC_RIFF[step],MUSIC_RIFF[step],.20,.07,
+     [[1,1],[2,.5],[3,.28],[5,.12]]);               /* tumbi pluck */
+    addNoise(t0,.025,'high',.05,.008);               /* pick attack */
+   }
+  }
+  var peak=0,i;
+  for(i=0;i<n;i++){buf[i]=Math.tanh(buf[i]*1.05);
+   var a=Math.abs(buf[i]);if(a>peak)peak=a;}
+  if(peak>0)for(i=0;i<n;i++)buf[i]*=.88/peak;
+  return encodeWavUrl(buf,sr);
+ }catch(e){return null;}
+}
+function ensureMusicEl(){
+ if(musicEl)return musicEl;
+ if(!musicUrl)musicUrl=makeMusicWavUrl();
+ if(!musicUrl)return null;
+ var el=new Audio();
+ el.src=musicUrl;el.loop=true;el.preload='auto';
+ el.volume=.36; /* well below the gunshots (volume 1) */
+ el.muted=false;el.playsInline=true;el.setAttribute('playsinline','');
+ el.style.display='none';el.setAttribute('aria-hidden','true');
+ document.body.appendChild(el);
+ try{el.load();}catch(e){}
+ musicEl=el;return el;
+}
+/* WebAudio fallback sequencer: same pattern, quiet gains. */
+function scheduleWebMusicStep(step,when){
+ var bar=Math.floor(step/16),s=step%16,root=MUSIC_ROOTS[bar];
+ if(MUSIC_DHOL.indexOf(s)>=0||(bar===3&&s===15)){
+  tone(.32,'sine',165,66,.26,when);
+  noise(.07,'lowpass',700,.7,.10,when,0);
+  tone(.34,'sine',root*(s===6?2:1),root*(s===6?2:1),.16,when);
+  tone(.30,'triangle',root*2,root*2,.10,when);
+ }
+ if(MUSIC_TAK.indexOf(s)>=0)noise(.05,'highpass',5200,.7,.07,when,0);
+ if(MUSIC_CLAP.indexOf(s)>=0)noise(.13,'bandpass',1800,1.2,.11,when,0);
+ if(s%2===0)noise(.03,'highpass',6500,.7,s%4===2?.028:.015,when,0);
+ if(MUSIC_RIFF[step]){
+  tone(.22,'triangle',MUSIC_RIFF[step],MUSIC_RIFF[step],.075,when);
+  tone(.14,'square',MUSIC_RIFF[step]*2,MUSIC_RIFF[step]*2,.018,when);
+ }
+}
+function startWebMusic(){
+ if(webMusicTimer||!AC||AC.state!=='running')return false;
+ stopWebMusic();
+ webMusicStep=0;nextWebStepAt=AC.currentTime+.06;
+ var tick=function(){
+  if(!musicWanted||!musicOn||muted||!AC){stopWebMusic();return;}
+  var stepDur=60/MUSIC_BPM/4;
+  while(nextWebStepAt<AC.currentTime+.16){
+   scheduleWebMusicStep(webMusicStep,
+    Math.max(0,nextWebStepAt-AC.currentTime));
+   webMusicStep=(webMusicStep+1)%MUSIC_STEPS;
+   nextWebStepAt+=stepDur;
+  }
+ };
+ webMusicTimer=setInterval(tick,42);tick();
+ musicEngine='web';musicPlaying=true;
+ return true;
+}
+function stopWebMusic(){
+ if(webMusicTimer){clearInterval(webMusicTimer);webMusicTimer=null;}
+ if(musicEngine==='web'){musicEngine=null;musicPlaying=false;}
+}
+function musicFallback(){
+ /* HTMLAudio blocked: try the WebAudio sequencer once it runs */
+ if(!musicWanted||!musicOn||muted)return;
+ initAudio();
+ if(AC&&AC.state==='running'){startWebMusic();return;}
+ if(AC){try{var r=AC.resume();
+  if(r&&r.then)r.then(function(){
+   if(musicWanted&&musicOn&&!muted&&
+      !(musicEl&&!musicEl.paused))startWebMusic();
+  }).catch(function(){});
+ }catch(e){}}
+}
+function startMusic(){
+ musicWanted=true;
+ if(!musicOn||muted){updateMusicBtn();return;}
+ if(musicEngine==='web'&&webMusicTimer)return;
+ var el=ensureMusicEl();
+ if(!el){musicFallback();return;}
+ if(!el.paused&&musicEngine==='html')return;
+ stopWebMusic();
+ el.muted=false;el.volume=.36;
+ var pr=null;
+ try{pr=el.play();}catch(e){pr=null;}
+ musicEngine='html';musicPlaying=true;
+ if(pr&&pr.then){
+  pr.then(function(){
+   if(musicWanted&&musicOn&&!muted){
+    musicEngine='html';musicPlaying=true;}
+  }).catch(function(){
+   musicEngine=null;musicPlaying=false;musicFallback();
+  });
+ }
+}
+function pauseMusicPlayback(){
+ if(musicEl){try{musicEl.pause();}catch(e){}}
+ stopWebMusic();
+ musicEngine=null;musicPlaying=false;
+}
+function stopMusic(){ /* game over / back to start: stop at once, rewind */
+ musicWanted=false;
+ pauseMusicPlayback();
+ if(musicEl){try{musicEl.currentTime=0;}catch(e){}}
+}
+function syncMusic(){
+ if(playing&&musicOn&&!muted)startMusic();
+ else pauseMusicPlayback();
+}
+setTimeout(function(){try{ensureMusicEl();}catch(e){}},900); /* pre-render loop */
+
 /* ---------- HUD ---------- */
 function updateHUD(){
  hpNum.textContent=Math.max(0,Math.ceil(hp));
@@ -912,9 +1134,7 @@ function updateHUD(){
   hp>25?'linear-gradient(90deg,#ffb340,#ffd257)':'linear-gradient(90deg,#ff3b30,#ff7a4d)';
  ammoEl.innerHTML=(reloading?'--':ammo)+'<span style="opacity:.65;font-size:14px"> / '+MAG_SIZE+'</span>';
  ammoEl.className='ammo'+(ammo<=10&&!reloading?' low':'');
- if(reserveEl)reserveEl.textContent=reserve;
- scoreEl.textContent=score;waveEl.textContent=wave;
- distEl.textContent=Math.floor(walked)+'m';stepsEl.textContent=steps;killsEl.textContent=kills;
+ scoreEl.textContent=score;
  lowHp.style.opacity=(playing&&hp<=30)?(0.55+0.3*Math.sin(performance.now()/280)):0;
 }
 function toast(t){waveToast.textContent=t;toastT=1.8;}
@@ -1066,8 +1286,7 @@ function pickLockTarget(exclude){
  return best;
 }
 function updateAutoAim(dt,now){
- if(!playing){lockTarget=null;
-  if(lockLabel!==''){lockLabel='';autoAimEl.style.opacity=0;}
+ if(!playing){lockTarget=null;lockLabel='';
   aimX=W/2;aimY=H/2;return;}
  dragTurnAcc=Math.max(0,dragTurnAcc-dt*160);
  gyroTurnAcc=Math.max(0,gyroTurnAcc-dt*55);
@@ -1091,9 +1310,7 @@ function updateAutoAim(dt,now){
  }
  var k=1-Math.exp(-dt*15);
  aimX+=(tx-aimX)*k;aimY+=(ty-aimY)*k;
- var label=lockTarget?'🎯 AUTO AIM · LOCKED':'🎯 AUTO AIM · SEARCHING';
- if(label!==lockLabel){lockLabel=label;autoAimEl.textContent=label;
-  autoAimEl.className=lockTarget?'locked':'';autoAimEl.style.opacity=1;}
+ lockLabel=lockTarget?'LOCKED':'SEARCHING';
 }
 
 /* ---------- shooting ---------- */
@@ -1166,8 +1383,9 @@ function hurtPlayer(d){if(!playing)return;
  hurtCooldownUntil=now+650;lastHurtAt=now;
  hp-=d;dmgT=1;sndHurt();
  shake=Math.min(1,shake+.7);updateHUD();if(hp<=0){hp=0;gameOver();}}
-function gameOver(){playing=false;firing=false;walkHold=false;
- lockTarget=null;lockLabel='';autoAimEl.style.opacity=0;
+function gameOver(){playing=false;firing=false;walkHold=false;stopMusic();
+ stage.classList.add('pregame');
+ lockTarget=null;lockLabel='';
  document.getElementById('finalScore').textContent='SCORE '+score;
  document.getElementById('finalStats').textContent=
   kills+' soldiers down · '+Math.floor(walked)+'m walked · '+steps+' steps · wave '+wave;
@@ -1905,16 +2123,17 @@ function bindWalk(){
 bindWalk();
 document.getElementById('reloadBtn').addEventListener('click',function(){
  unlockAudio(false);startReload();});
-soundStateEl.addEventListener('pointerdown',function(e){
- e.preventDefault();e.stopPropagation();
- testSound(); /* full loud test shot via BOTH engines */
-});
 document.getElementById('muteBtn').addEventListener('click',function(){
- muted=!muted;this.textContent=muted?'🔇 MUTED':'🔊 SOUND';
+ muted=!muted;this.textContent=muted?'🔇':'🔊';
  if(muted)htmlPool.forEach(function(el){try{el.pause();}catch(e){}});
  if(!muted)unlockAudio(true);
  if(master)master.gain.value=muted?0:.85;
- updateSoundIndicator();});
+ updateSoundIndicator();syncMusic();});
+document.getElementById('musicBtn').addEventListener('click',function(){
+ musicOn=!musicOn;updateMusicBtn();
+ if(musicOn){unlockAudio(false);syncMusic();}
+ else pauseMusicPlayback();});
+updateMusicBtn();
 stage.addEventListener('contextmenu',function(e){e.preventDefault();});
 window.addEventListener('keydown',function(e){
  if(e.code==='Space'&&playing&&!e.repeat){e.preventDefault();initAudio();firing=true;
@@ -1947,16 +2166,15 @@ function resetGame(){
 var enabled=isTest,locked=false;
 function setStartLabel(){
  startBtn.textContent=enabled?'▶ START MISSION':'▶ ENABLE CAMERA';
- if(enableStatus)enableStatus.textContent=enabled
-  ?'Camera ready. Hold the phone landscape on the side that looks upright, then tap START — the view locks and never flips by itself.'
-  :'Tap ENABLE CAMERA and allow camera + motion. Then hold the phone landscape and tap START — the view locks to that side for the whole game.';
 }
 function beginPlay(){
+ stage.classList.remove('pregame');
  layout(); /* re-fit only; locked side never changes in play */
  document.getElementById('startScreen').classList.add('hidden');
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('camRetry').classList.add('hidden');
  resetGame();playing=true;resize();
+ startMusic(); /* beat starts with the mission (START tap unlocks it) */
  /* if sensors never arrive, show WALK fallback button */
  walkBtn.style.display=isTest?'flex':'none';
  setTimeout(function(){
@@ -1964,7 +2182,8 @@ function beginPlay(){
  },2600);
 }
 function showCamRetry(){
- playing=false;starting=false;enabled=false;locked=false;setStartLabel();
+ playing=false;starting=false;enabled=false;locked=false;stopMusic();setStartLabel();
+ stage.classList.add('pregame');
  document.getElementById('startScreen').classList.add('hidden');
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('camRetry').classList.remove('hidden');
@@ -1973,6 +2192,7 @@ function enableGame(){
  /* TAP 1: fire motion permission + getUserMedia synchronously,
     before any await, then wait for both with allSettled. */
  if(starting)return;starting=true;
+ startBtn.textContent='📷 OPENING CAMERA…';
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  unlockAudio(true); /* create+resume+click inside this tap (iOS) */
  var jobs=fireSensorPermissions();
@@ -2013,17 +2233,16 @@ function startGame(){
  locked=true;
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  unlockAudio(true); /* re-unlock + confirmation click on START too */
- try{
-  var p=document.documentElement.requestFullscreen&&
-   document.documentElement.requestFullscreen({navigationUI:'hide'});
-  if(p&&p.catch)p.catch(function(){});
- }catch(e){}
+ goFullscreen();
  beginPlay();
 }
-startBtn.addEventListener('click',startGame);
-if(soundTestBtn)soundTestBtn.addEventListener('click',function(){testSound();});
-document.getElementById('restartBtn').addEventListener('click',startGame);
-document.getElementById('retryBtn').addEventListener('click',enableGame);
+startBtn.addEventListener('click',function(){goFullscreen();startGame();});
+if(soundTestBtn)soundTestBtn.addEventListener('click',function(){
+ goFullscreen();testSound();});
+document.getElementById('restartBtn').addEventListener('click',function(){
+ goFullscreen();startGame();});
+document.getElementById('retryBtn').addEventListener('click',function(){
+ goFullscreen();enableGame();});
 setStartLabel();
 
 /* test hooks (audit only, ?test=1): simulated iOS portrait stream.
@@ -2086,7 +2305,7 @@ if(isTest){
   tilt:function(g){onOrientation({gamma:g,beta:90,alpha:0});},
   state:function(){return{playing:playing,heading:heading,steps:steps,
    walked:walked,ammo:ammo,reserve:reserve,magSize:MAG_SIZE,reloading:reloading,
-   audioState:AC?AC.state:'none',muted:muted,htmlAudioReady:htmlAudioReady,htmlPool:htmlPool.length,soundBlocked:htmlAudioBlocked,kills:kills,side:side,flipView:flipView,
+   audioState:AC?AC.state:'none',muted:muted,htmlAudioReady:htmlAudioReady,htmlPool:htmlPool.length,soundBlocked:htmlAudioBlocked,musicOn:musicOn,musicWanted:musicWanted,musicPlaying:musicPlaying,musicEngine:musicEngine,musicPaused:musicEl?musicEl.paused:null,musicTime:musicEl?+musicEl.currentTime.toFixed(2):null,kills:kills,side:side,flipView:flipView,
    stageAngle:stageAngle,extra:extra,locked:locked,
    enemies:enemies.map(function(e){
     return{rel:Math.round(e.rel),dist:+e.dist.toFixed(1),hold:+(e.holdDist||0).toFixed(1),hp:e.hp,maxHp:e.maxHp,type:e.typeName,state:e.state};}),
