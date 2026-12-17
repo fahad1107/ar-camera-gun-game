@@ -22,20 +22,20 @@
   #stage{
     --bp:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
     position:fixed;left:50%;top:calc(50% - var(--bp)/2);
-    width:100vw;height:calc(100dvh - var(--bp));
+    width:100vw;height:calc(100vh - var(--bp));height:calc(100dvh - var(--bp));
     transform:translate(-50%,-50%) rotate(var(--rot,0deg));
     overflow:hidden;background:#060809;
     touch-action:none;user-select:none;-webkit-user-select:none;
   }
   @media (orientation:portrait){
     #stage{
-      width:calc(100dvh - var(--bp));height:100vw;
+      width:calc(100vh - var(--bp));width:calc(100dvh - var(--bp));height:100vw;
       transform:translate(-50%,-50%) rotate(var(--rot,-90deg));
     }
   }
 
   #view{position:absolute;inset:0;will-change:transform}
-  #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0a0d0c}
+  #cam{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:cover;background:#0a0d0c;transform:translate(-50%,-50%);will-change:transform}
   #game{position:absolute;inset:0;width:100%;height:100%;display:block}
   .vignette{position:absolute;inset:0;pointer-events:none;
     background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.42) 100%)}
@@ -339,7 +339,7 @@
     <p class="sub">Camera on karo, phir <b>asal mein chalo</b> — dushman soldiers tumharay aas paas hain. Chalnay se wo qareeb aayenge, phone ghumanay se side walay achanak nazar aayenge. Hold <b>FIRE</b> to shoot.</p>
     <div class="how">
       <span>📷 Camera allow karo (lazmi)</span><span>🚶 Chalo = dushman qareeb</span>
-      <span>📱 Phone ghumao = dekho / aim</span><span>🔴 Hold FIRE = automatic</span>
+      <span>📱 Phone ghumao = dekho / aim</span><span>🔴 Hold FIRE = automatic</span><span>🔒 Start par view lock — flip nahi hoga</span>
     </div>
     <button class="bigBtn" id="startBtn" type="button">▶ START</button>
     <button class="miniBtn" id="flipBtnStart" type="button" style="min-height:44px;padding:8px 22px;font-size:13px">⇅ VIEW ULTA HAI? FLIP KARO</button>
@@ -405,29 +405,91 @@ if(!isMobile&&!isTest){
 var W=960,H=540,DPR=1;
 function resize(){var w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
  W=w;H=h;DPR=Math.min(window.devicePixelRatio||1,1.5);
- canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);}
+ canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+ layoutCam();}
+/* iOS/WKWebView often delivers a PORTRAIT camera stream (e.g. 720x1280)
+   even when the phone is held landscape: the world sits sideways inside
+   the buffer, and object-fit:cover on the landscape stage crops it into
+   a vertical slice (user report: "camera ka view vertical show kr rha").
+   Fix: rotate the VIDEO element itself, with swapped width/height, so
+   the world is upright and fills the whole landscape stage, no pillar,
+   no black bars. Net rotation in viewport coords: portrait viewport
+   (in-app webview stays portrait) -> 0deg, the buffer as-is is upright
+   for a landscape holder; landscape viewport -> +/-90 by hold side.
+   FLIP changes stageRot, so the camera rotation follows it and one tap
+   fixes UI + camera together. Re-applied on metadata/resize/flip and
+   polled each frame for track-size changes. */
+var lastCamKey='';
+function layoutCam(){
+ var sw=stage.clientWidth,sh=stage.clientHeight;if(!sw||!sh)return;
+ var vw=video.videoWidth||0,vh=video.videoHeight||0;
+ var portraitVp=window.innerHeight>window.innerWidth;
+ var otype=(screen.orientation&&screen.orientation.type)||'';
+ var key=[sw,sh,vw,vh,(typeof stageRot!=='undefined'?stageRot:0),
+  portraitVp?1:0,otype].join('|');
+ if(key===lastCamKey)return;lastCamKey=key;
+ var deg=0;
+ if(vw&&vh&&vw<vh){
+  var net=portraitVp?0:(otype==='landscape-secondary'?-90:90);
+  deg=net-((typeof stageRot!=='undefined'&&stageRot)||0);
+  while(deg>180)deg-=360;while(deg<=-180)deg+=360;
+ }
+ var swapped=Math.abs(deg)===90;
+ video.style.width=(swapped?sh:sw)+'px';
+ video.style.height=(swapped?sw:sh)+'px';
+ video.style.transform='translate(-50%,-50%) rotate('+deg+'deg)';
+}
+video.addEventListener('loadedmetadata',layoutCam);
+video.addEventListener('resize',layoutCam);
+video.addEventListener('canplay',layoutCam);
 window.addEventListener('resize',resize);
 window.addEventListener('orientationchange',function(){setTimeout(resize,120);});
 resize();
 
-/* ---------- orientation: match the side the phone is held ---------- */
+/* ---------- orientation: detect side ONCE, then LOCK ----------
+   User report: tilting the phone up during play auto-flipped the game.
+   Rule now: the landscape side is detected on the start screen / at the
+   START tap (screen.orientation, else gamma past a strong 55deg
+   threshold), then locked for the whole gameplay session. During play,
+   deviceorientation / resize / orientationchange NEVER change the stage
+   rotation -- aiming up/down, walking and small tilts cannot flip it.
+   Only the manual FLIP button changes side. Returning to a menu screen
+   (game over / camera retry) unlocks and re-detects there. */
 var flipView=false,baseRot=-90,stageRot=0,lastGamma=null;
+var orientationLocked=false,lockedDeg=0,lockedPortraitVp=true;
 function applyOrientation(){
  var portrait=window.innerHeight>window.innerWidth,deg;
- if(!portrait){deg=flipView?180:0;}
+ if(orientationLocked){
+  if(portrait!==lockedPortraitVp){
+   /* viewport itself rotated (real browser auto-rotate): keep the SAME
+      side, just express it for the new viewport shape */
+   lockedDeg=portrait?(lockedDeg===180?90:-90):(lockedDeg===90?180:0);
+   lockedPortraitVp=portrait;
+  }
+  deg=lockedDeg;
+ }else if(!portrait){deg=flipView?180:0;}
  else{
   var t=(screen.orientation&&screen.orientation.type)||'';
   if(t==='landscape-primary')baseRot=-90;
   else if(t==='landscape-secondary')baseRot=90;
   else if(window.orientation===90)baseRot=-90;
   else if(window.orientation===-90)baseRot=90;
-  else if(lastGamma!==null&&Math.abs(lastGamma)>35)
+  else if(lastGamma!==null&&Math.abs(lastGamma)>55)
    baseRot=(lastGamma>0)?-90:90;
   deg=flipView?-baseRot:baseRot;
  }
  stageRot=deg;
  stage.style.setProperty('--rot',deg+'deg');
+ layoutCam();
  setTimeout(resize,60);
+}
+function lockOrientation(){
+ orientationLocked=false;applyOrientation(); /* final detection */
+ orientationLocked=true;lockedDeg=stageRot;
+ lockedPortraitVp=window.innerHeight>window.innerWidth;
+}
+function unlockOrientation(){
+ orientationLocked=false;applyOrientation(); /* re-detect on menu */
 }
 window.addEventListener('resize',applyOrientation);
 if(window.visualViewport)window.visualViewport.addEventListener('resize',function(){
@@ -437,7 +499,15 @@ window.addEventListener('orientationchange',function(){
 if(screen.orientation&&screen.orientation.addEventListener)
  screen.orientation.addEventListener('change',function(){
   setTimeout(applyOrientation,80);});
-function toggleFlip(){flipView=!flipView;applyOrientation();}
+function toggleFlip(){
+ flipView=!flipView;
+ if(orientationLocked){
+  lockedDeg=lockedDeg+180;
+  while(lockedDeg>180)lockedDeg-=360;
+  while(lockedDeg<=-180)lockedDeg+=360;
+ }
+ applyOrientation();
+}
 applyOrientation();
 
 var playing=false,cameraOn=false,muted=false,starting=false;
@@ -595,6 +665,7 @@ function checkWave(){if(killsThisWave>=5+wave*2){wave++;killsThisWave=0;
 function hurtPlayer(d){if(!playing)return;hp-=d;dmgT=1;sndHurt();
  shake=Math.min(1,shake+.7);updateHUD();if(hp<=0){hp=0;gameOver();}}
 function gameOver(){playing=false;firing=false;walkHold=false;
+ unlockOrientation();
  document.getElementById('finalScore').textContent='SCORE '+score;
  document.getElementById('finalStats').textContent=
   kills+' soldiers down · '+Math.floor(walked)+'m walked · '+steps+' steps · wave '+wave;
@@ -827,6 +898,7 @@ function frame(now){
  requestAnimationFrame(frame);
  var dt=Math.min(.05,(now-lastT)/1000);lastT=now;swayT+=dt;
  if(stage.clientWidth!==W||stage.clientHeight!==H)resize();
+ layoutCam(); /* catches stream/track size changes */
  /* heading smoothing (circular) */
  var target=(gyroHeading!==null?gyroHeading:0)+dragOffset;
  heading+=norm180(target-heading)*Math.min(1,dt*10);
@@ -882,13 +954,15 @@ function frame(now){
  var swayX=Math.sin(swayT*(walking?7:1.35))*(walking?8:4);
  var swayY=Math.cos(swayT*(walking?8.5:1.7))*(walking?6:3);
  var tilt=reloading?Math.sin(Math.min(1,(1550-(reloadEnd-now))/1550)*Math.PI)*16:0;
- rifle.style.transform='translateX(calc(-50% + '+swayX+'px)) translateY('+
-  (swayY+recoil*17)+'px) rotate('+(recoil*2.1+tilt)+'deg)';
+ var shx=shake?rand(-1,1)*shake*7:0,shy=shake?rand(-1,1)*shake*6:0;
+ rifle.style.transform='translateX(calc(-50% + '+(swayX+shx)+'px)) translateY('+
+  (swayY+shy+recoil*17)+'px) rotate('+(recoil*2.1+tilt)+'deg)';
  if(parseFloat(flash.style.opacity||0)>0){
   flash.style.opacity=Math.max(0,parseFloat(flash.style.opacity)-dt*16);
   glow.style.opacity=flash.style.opacity*.8;}
- var shx=shake?rand(-1,1)*shake*7:0,shy=shake?rand(-1,1)*shake*6:0;
- view.style.transform='translate('+shx+'px,'+shy+'px)';
+ /* shake the canvas only: transforming an ancestor of <video> can make
+    the iOS video layer drop its rotation and snap back to vertical */
+ canvas.style.transform='translate('+shx+'px,'+shy+'px)';
  crosshair.style.transform='translate(-50%,-50%) scale('+(1+recoil*.45)+')';
  if(hitmarkT>0){hitmarkT-=dt;hitmarker.style.opacity=clamp(hitmarkT/.22,0,1);}
  else hitmarker.style.opacity=0;
@@ -922,11 +996,11 @@ window.addEventListener('pointercancel',endDrag);
 
 function onOrientation(e){
  if(e.gamma!==null&&e.gamma!==undefined){
-  var prevSide=(lastGamma!==null&&Math.abs(lastGamma)>35)?(lastGamma>0?-90:90):null;
+  var prevSide=(lastGamma!==null&&Math.abs(lastGamma)>55)?(lastGamma>0?-90:90):null;
   lastGamma=e.gamma;
-  var newSide=(Math.abs(lastGamma)>35)?(lastGamma>0?-90:90):null;
-  if(newSide!==null&&newSide!==prevSide&&
-     window.innerHeight>window.innerWidth)applyOrientation();
+  var newSide=(Math.abs(lastGamma)>55)?(lastGamma>0?-90:90):null;
+  if(newSide!==null&&newSide!==prevSide&&!orientationLocked&&!playing&&
+   window.innerHeight>window.innerWidth)applyOrientation();
  }
  var h=null;
  if(typeof e.webkitCompassHeading==='number'&&!isNaN(e.webkitCompassHeading))
@@ -1046,6 +1120,7 @@ function resetGame(){
  updateHUD();toast('WAVE 1');
 }
 function beginPlay(){
+ lockOrientation(); /* side fixed from here until game over */
  document.getElementById('startScreen').classList.add('hidden');
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('camRetry').classList.add('hidden');
@@ -1057,13 +1132,14 @@ function beginPlay(){
  },2600);
 }
 function showCamRetry(){
- playing=false;starting=false;
+ playing=false;starting=false;unlockOrientation();
  document.getElementById('startScreen').classList.add('hidden');
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('camRetry').classList.remove('hidden');
 }
 function startGame(){
  if(starting)return;starting=true;
+ lockOrientation(); /* detect side at the START tap, hold it */
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  initAudio();
  try{
@@ -1082,9 +1158,13 @@ function startGame(){
   return;
  }
  navigator.mediaDevices.getUserMedia({audio:false,
-  video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}})
+  video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},
+   aspectRatio:{ideal:16/9}}})
  .then(function(stream){
   video.srcObject=stream;cameraOn=true;starting=false;
+  try{var tr=stream.getVideoTracks()[0];
+   if(tr)tr.addEventListener('unmute',layoutCam);}catch(e){}
+  layoutCam();
   var pr=video.play();if(pr&&pr.catch)pr.catch(function(){});
   beginPlay();
  }).catch(function(){
@@ -1096,12 +1176,62 @@ document.getElementById('startBtn').addEventListener('click',startGame);
 document.getElementById('restartBtn').addEventListener('click',startGame);
 document.getElementById('retryBtn').addEventListener('click',startGame);
 
-/* test hooks (audit only, ?test=1) */
-if(isTest){window.__arTest={step:doStep,
- turn:function(d){dragOffset=norm180(dragOffset+d);},
- state:function(){return{playing:playing,heading:heading,steps:steps,
-  walked:walked,ammo:ammo,kills:kills,enemies:enemies.map(function(e){
-   return{rel:Math.round(e.rel),dist:+e.dist.toFixed(1),hp:e.hp,state:e.state};})};}};}
+/* test hooks (audit only, ?test=1): simulated iOS portrait stream.
+   720x1280 buffer, world-up toward the LEFT edge (phone held landscape,
+   viewport portrait): sky = left half, ground = right half. Correct
+   layout => sky across the top of the landscape stage, full-bleed. */
+if(isTest){
+ try{
+  var tc=document.createElement('canvas');tc.width=720;tc.height=1280;
+  var tx=tc.getContext('2d');
+  var drawTest=function(){
+   var sky=tx.createLinearGradient(0,0,360,0);
+   sky.addColorStop(0,'#1c5fa8');sky.addColorStop(1,'#bfe3ff');
+   tx.fillStyle=sky;tx.fillRect(0,0,360,1280);
+   var gnd=tx.createLinearGradient(360,0,720,0);
+   gnd.addColorStop(0,'#7a9a4a');gnd.addColorStop(1,'#3d5226');
+   tx.fillStyle=gnd;tx.fillRect(360,0,360,1280);
+   tx.fillStyle='#ffd94d';tx.beginPath();tx.arc(105,290,58,0,7);tx.fill();
+   tx.fillStyle='rgba(40,60,80,.85)';
+   [180,520,860,1150].forEach(function(y){
+    tx.beginPath();tx.moveTo(360,y-120);tx.lineTo(215,y);tx.lineTo(360,y+120);
+    tx.closePath();tx.fill();});
+   tx.fillStyle='#fff';tx.fillRect(356,0,8,1280);
+   tx.fillStyle='#ff3b30';
+   tx.beginPath();tx.moveTo(70,640);tx.lineTo(210,565);tx.lineTo(210,615);
+   tx.lineTo(330,615);tx.lineTo(330,665);tx.lineTo(210,665);tx.lineTo(210,715);
+   tx.closePath();tx.fill();
+   tx.save();tx.translate(545,640);tx.rotate(-Math.PI/2);
+   tx.fillStyle='#fff';tx.font='700 74px sans-serif';tx.textAlign='center';
+   tx.fillText('CAMERA TEST',0,26);tx.restore();
+   tx.save();tx.translate(150,1010);tx.rotate(-Math.PI/2);
+   tx.fillStyle='#fff';tx.font='700 64px sans-serif';tx.textAlign='center';
+   tx.fillText('SKY / UP',0,22);tx.restore();
+   var dy=(Date.now()/6)%1280;
+   tx.fillStyle='#ff3b30';tx.beginPath();tx.arc(360,dy,17,0,7);tx.fill();
+   tx.fillStyle='rgba(0,0,0,.65)';tx.font='700 30px sans-serif';
+   tx.textAlign='left';tx.fillText('buffer 720x1280',18,42);
+  };
+  drawTest();setInterval(drawTest,120);
+  video.srcObject=tc.captureStream(15);cameraOn=true;
+  var tp=video.play();if(tp&&tp.catch)tp.catch(function(){});
+  layoutCam();
+ }catch(e){}
+ if(/[?&]flip=1/.test(location.search)&&!flipView)toggleFlip();
+ if(/[?&]auto=1/.test(location.search))
+  setTimeout(function(){if(!playing)beginPlay();},350);
+ window.__arTest={step:doStep,
+  turn:function(d){dragOffset=norm180(dragOffset+d);},
+  camInfo:function(){return{vw:video.videoWidth,vh:video.videoHeight,
+   stageRot:stageRot,flipView:flipView,transform:video.style.transform,
+   camW:video.style.width,camH:video.style.height,
+   stageW:stage.clientWidth,stageH:stage.clientHeight,
+   orientationLocked:orientationLocked,lockedDeg:lockedDeg};},
+  tilt:function(g){onOrientation({gamma:g,beta:90,alpha:0});},
+  state:function(){return{playing:playing,heading:heading,steps:steps,
+   walked:walked,ammo:ammo,kills:kills,enemies:enemies.map(function(e){
+    return{rel:Math.round(e.rel),dist:+e.dist.toFixed(1),hp:e.hp,state:e.state};})};}};
+}
 })();
 
 </script>
