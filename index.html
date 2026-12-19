@@ -340,6 +340,12 @@
   .mpBtn:active{transform:scale(.96)}
   #mpStatus{margin:0;font-size:14px;font-weight:700;letter-spacing:.5px;color:#ffe2ae;
     text-shadow:0 1px 4px #000;min-height:18px;max-width:620px}
+  #verLabel{margin:0;font-size:13px;font-weight:700;letter-spacing:3px;color:#8dff57;
+    text-shadow:0 1px 4px #000}
+  .verHint{margin:0;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.72);
+    text-shadow:0 1px 4px #000;max-width:560px;line-height:1.4}
+  .mpServers{margin:0;font-size:12px;font-weight:700;letter-spacing:.5px;color:#bfe3ff;
+    text-shadow:0 1px 4px #000;min-height:15px}
   #roomCodeBig{font-family:Oswald,sans-serif;font-size:64px;font-weight:700;letter-spacing:16px;
     line-height:1;color:#8dff57;text-shadow:0 4px 24px rgba(0,0,0,.8);margin:0 0 0 16px}
   .lobbyPlayers{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:min(860px,96vw)}
@@ -572,6 +578,7 @@
 
   <div class="overlay" id="startScreen">
     <h1>AR <span class="red">STRIKE</span></h1>
+    <p id="verLabel">v18</p>
     <div class="modeToggle" role="group" aria-label="Game mode">
       <button id="modeSoloBtn" type="button" class="on">SOLO</button>
       <button id="modeMpBtn" type="button">MULTIPLAYER</button>
@@ -590,6 +597,8 @@
         <button class="mpBtn" id="joinRoomBtn" type="button">JOIN ROOM</button>
       </div>
       <p id="mpStatus">2–4 players free-for-all: create a room and share the code, or join with a friend's code.</p>
+      <p class="mpServers" id="mpServers"></p>
+      <p class="verHint">Both phones must show <b>v18</b> at the top. If a phone shows an older version (or no version), close that tab completely and open the game link again.</p>
       <p class="mpDetectStatus" id="mpDetectStatus"></p>
       <button class="mpBtn green" id="mpRetryBtn" type="button" hidden>↻ RETRY</button>
     </div>
@@ -609,6 +618,7 @@
       <button class="bigBtn" id="leaveLobbyBtn" type="button" style="background:linear-gradient(180deg,#5a646c,#2c3338);box-shadow:none">LEAVE</button>
     </div>
     <p id="lobbyStatus" class="safety"></p>
+    <p class="mpServers" id="lobbyServers"></p>
     <p class="mpDetectStatus" id="lobbyDetectStatus"></p>
     <button class="miniBtn" id="flipBtnLobby" type="button" aria-label="Flip view" title="Flip view"
       style="position:absolute;right:calc(10px + var(--sa-r,0px));bottom:calc(10px + var(--sa-b,0px));width:auto;height:34px;padding:0 14px;border-radius:17px;font-size:12px;letter-spacing:1.5px">⇅ FLIP</button>
@@ -2668,22 +2678,28 @@ var MP_HP=500;
    message id for de-dupe across brokers). A phone ignores its own
    echoed messages, duplicates arriving via a second broker, and
    (as a guest) anything not sent by the host it joined. */
-/* Live-checked 19 Dec 2026 from a test network: broker.emqx.io and
-   broker-cn.emqx.io answered instantly (and are bridged, so either
-   hostname reaches the same room), shiftr's public broker answered
-   on port 443 (passes restrictive carrier/firewall networks that
-   block odd ports; public/public is its documented public login).
-   HiveMQ and Mosquitto WebSocket upgrades hung from that network,
-   so they are kept only as extra parallel paths — the room must
-   never depend on them alone. All are tried in parallel on every
-   phone; one shared broker is enough. */
+/* Live-tested 19 Dec 2026 (two real page instances, host+guest,
+   plus raw broker probes): page logic, join/ready/start all pass,
+   even on a single shared broker. shiftr (port 443 — the port
+   carriers/firewalls almost never block; public/public is its
+   documented public login) and both EMQX hosts (8084, bridged)
+   answered with working pub/sub + retained presence; HiveMQ
+   (8884) and Mosquitto (8081) never completed the handshake from
+   the test network, so they are extra paths only. No other free
+   public broker answered on 443. The 443 broker is FIRST/primary:
+   on mobile data the odd ports are the ones that get blocked, so
+   the room must be able to live on Main(443) alone. All brokers
+   are still tried in parallel on every phone and every message
+   goes to every connected one — one shared broker is enough.
+   The status line names each server's result (Main/EMQX/…) so a
+   screenshot shows exactly which paths a phone actually has. */
 var MP_BROKERS=[
- {url:'wss://broker.emqx.io:8084/mqtt'},
- {url:'wss://public.cloud.shiftr.io:443/mqtt',
+ {name:'Main(443)',url:'wss://public.cloud.shiftr.io:443/mqtt',
   username:'public',password:'public'},
- {url:'wss://broker-cn.emqx.io:8084/mqtt'},
- {url:'wss://broker.hivemq.com:8884/mqtt'},
- {url:'wss://test.mosquitto.org:8081'}];
+ {name:'EMQX',url:'wss://broker.emqx.io:8084/mqtt'},
+ {name:'EMQX2',url:'wss://broker-cn.emqx.io:8084/mqtt'},
+ {name:'HiveMQ',url:'wss://broker.hivemq.com:8884/mqtt'},
+ {name:'Mosq',url:'wss://test.mosquitto.org:8081'}];
 var mpClients=[],mpClientId='',mpHostClientId='',mpTopic='',
  mpPresenceTopic='',mpLastHostSeenAt=0,mpJoinStartedAt=0,
  mpGen=0,mpMsgSeq=0,mpSeenMsgs={},mpBrokerOk=0,mpRoomLive=false,
@@ -2763,6 +2779,19 @@ function mpBrokerCount(){
 function mpConnLabel(){
  var n=mpBrokerCount();
  return 'Connected \u2713 ('+n+' server'+(n===1?'':'s')+')';}
+function mpPaintServers(){
+ /* Per-server result line, visible while connecting/joining and in
+    the lobby: "Servers: Main(443)✓ EMQX✓ EMQX2… HiveMQ✗ Mosq✗".
+    ✓ = connected, … = still trying, ✗ = failed/dropped (retrying).
+    Both phones need at least one ✓ in common to meet. */
+ var txt='';
+ if(mpClients.length)
+  txt='Servers: '+mpClients.map(function(r){
+   return r.name+(r.connected?'\u2713':(r.state==='off'?'\u2717':'\u2026'));
+  }).join('  ');
+ ['mpServers','lobbyServers'].forEach(function(id){
+  var el=document.getElementById(id);
+  if(el)el.textContent=txt;});}
 function mpRefreshConnStatus(){
  /* Keep the waiting status honest as broker paths come and go:
     "Connected ✓ (3 servers)" tells the players at a glance how
@@ -2815,12 +2844,13 @@ function mpConnectBrokers(onFirst){
    opts.password=broker.password;}
   try{client=mqtt.connect(broker.url,opts);}
   catch(e){return;}
-  var rec={client:client,url:broker.url,connected:false};
-  mpClients.push(rec);
+  var rec={client:client,url:broker.url,name:broker.name||broker.url,
+   connected:false,state:'trying'};
+  mpClients.push(rec);mpPaintServers();
   client.on('connect',function(){
    if(gen!==mpGen)return;
    var wasDown=mpBrokerOk===0;
-   rec.connected=true;mpBrokerCount();
+   rec.connected=true;rec.state='on';mpBrokerCount();mpPaintServers();
    mpSubscribeAll(client,gen);
    /* announce on EVERY path that comes up, not just the first */
    if(mpIsHost&&mpRoomLive)mpPublishPresence();
@@ -2840,8 +2870,10 @@ function mpConnectBrokers(onFirst){
    try{d=JSON.parse(payload.toString());}catch(e){return;}
    mpHandleEnvelope(d);});
   function down(){
-   if(gen!==mpGen||!rec.connected)return;
-   rec.connected=false;mpBrokerCount();
+   if(gen!==mpGen)return;
+   var wasConnected=rec.connected;
+   rec.connected=false;rec.state='off';mpBrokerCount();mpPaintServers();
+   if(!wasConnected)return;
    if(mpBrokerOk===0&&mpRoomLive)
     mpStatus('Connection lost \u2014 reconnecting to server\u2026 keep this screen open.');
    else mpRefreshConnStatus();}
@@ -2849,7 +2881,9 @@ function mpConnectBrokers(onFirst){
   client.on('offline',down);
   client.on('error',function(){
    /* one broker erroring is fine: the others carry the room and
-      mqtt.js retries this one automatically */});});
+      mqtt.js retries this one automatically; just mark it ✗ */
+   if(gen!==mpGen||rec.connected)return;
+   rec.state='off';mpPaintServers();});});
 }
 function mpHandleEnvelope(d){
  if(!d||typeof d!=='object'||!d.t)return;
@@ -3097,7 +3131,7 @@ function mpResetTransport(){
     later room with the same code is never haunted by this host */
  if(mpIsHost&&mpPresenceTopic)try{mpClearPresence();}catch(e){}
  mpSetConnecting(false);
- var clients=mpClients;mpClients=[];mpBrokerOk=0;
+ var clients=mpClients;mpClients=[];mpBrokerOk=0;mpPaintServers();
  clients.forEach(function(rec){
   /* brief delay so a final leave/hostLeft publish can flush */
   setTimeout(function(){
