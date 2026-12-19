@@ -651,16 +651,16 @@
 </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script>
-/* PeerJS fallback CDNs if the primary is blocked on this network */
-if(typeof Peer==='undefined'){
- var __peerCdns=['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
-  'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
+/* mqtt.js fallback CDNs if the primary is blocked on this network */
+if(typeof mqtt==='undefined'){
+ var __mqttCdns=['https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js',
+  'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js'];
  (function loadNext(i){
-  if(typeof Peer!=='undefined'||i>=__peerCdns.length)return;
-  var sc=document.createElement('script');sc.src=__peerCdns[i];
-  sc.onload=function(){if(typeof Peer==='undefined')loadNext(i+1);};
+  if(typeof mqtt!=='undefined'||i>=__mqttCdns.length)return;
+  var sc=document.createElement('script');sc.src=__mqttCdns[i];
+  sc.onload=function(){if(typeof mqtt==='undefined')loadNext(i+1);};
   sc.onerror=function(){loadNext(i+1);};
   document.head.appendChild(sc);
  })(0);
@@ -2603,22 +2603,30 @@ setStartLabel();
 
 
 /* ================================================================
-   MULTIPLAYER — peer-to-peer via PeerJS free cloud signaling.
-   Host peer id: ar-strike-<4-char code>. No account, no server of
-   ours; works from static hosting (GitHub Pages). Data channel
-   carries HP heartbeat, shots, hits and lobby state.
+   MULTIPLAYER — MQTT over secure WebSocket via free public brokers.
+   (Replaced PeerJS/WebRTC entirely: direct phone-to-phone links kept
+   failing on real mobile networks/NAT, so every message now goes
+   through a broker both phones can reach with plain outbound WSS —
+   no TURN, no NAT traversal, works on mobile data and Wi-Fi alike.)
+   Room topic: arstrike/<code>. All game messages (join / welcome /
+   ready / start / hit / state / rematch / leave / heartbeat) are
+   JSON pub/sub on that one topic. The HOST stays authoritative:
+   guests send intents to the host, the host applies and broadcasts
+   state. Each phone connects to ALL brokers in parallel and
+   publishes to every connected one (receivers de-dupe by message
+   id), so the room works as long as any single broker is reachable
+   from both phones — broker failover with no split-brain.
    The opponent is the REAL person in the camera view: on-device
    person detection (TensorFlow.js COCO-SSD, loaded lazily only in
    multiplayer) finds them in live frames; there is NO drawn soldier
    overlay. Video never leaves the phone. Solo mode is untouched
    and never loads the detection model.
    ================================================================ */
-/* FREE-FOR-ALL (2-4 players): the HOST is the hub. Guests connect
-   only to the host (same room code); the host relays/authoritatively
-   applies every hit and broadcasts the full player state (HP, score,
-   kills, alive/eliminated, wins). With 2 players this behaves exactly
-   like the old duel: no target chips, elimination ends the match. */
-var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
+/* FREE-FOR-ALL (2-4 players): the HOST is the hub/authoritative
+   referee; guests only talk to the host through the room topic.
+   With 2 players this behaves exactly like the old duel: no target
+   chips, elimination ends the match. */
+var mpPending=false,mpIsHost=false,mpCode='',
  mpMyName='PLAYER 1',mpOppName='',mpMeReady=false,mpOppReady=false,
  mpOppJoined=false,mpInMatch=false,mpWins=0,mpOppWins=0,
  mpRematchMe=false,mpRematchOpp=false,mpCreateTries=0,
@@ -2626,7 +2634,7 @@ var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
  lastMpSend=0,lastMpMsgAt=0,mpFake=false,
  mpMatchStartedAt=0,personEverDetected=false;
 var MP_MAX=4;
-var mpPlayers=[],mpMyId=null,mpConns={},mpClientToken='',
+var mpPlayers=[],mpMyId=null,mpClientToken='',
  mpSelectedTargetId=null,mpMatchEnded=false,mpChipsKey='';
 /* READY intent + acknowledgement. ROOT CAUSE of "tap READY, nothing
    happens": the guest toggled its local player, but the host's
@@ -2645,89 +2653,149 @@ function mpMyReadyDisplay(){
  if(mpReadySeq>0)return mpMyReadyIntent;
  var me=mpMe();return me?!!me.ready:mpMyReadyIntent;}
 var MP_HP=500;
-/* ICE — ROOT CAUSE of "room code ke baad connect nahi ho raha":
-   the old TURN host openrelay.metered.ca is DEAD (its DNS now points
-   at the parked documentation address 192.0.2.1) and its static
-   openrelayproject/openrelayproject login is retired, so no relay
-   candidate ever arrived and joins that needed a relay (iOS, mobile
-   data, strict NAT) hung until the short guest timeout killed them.
-   Metered's documented no-signup endpoint is now
-   staticauth.openrelay.metered.ca (real DNS), which uses the coturn
-   static-auth-secret scheme: username="<expiry>:arstrike",
-   credential=base64(HMAC-SHA1("openrelayprojectsecret", username)).
-   We mint a fresh credential for every peer. STUN floor is widened
-   (Google + Cloudflare + Twilio + Nextcloud, all DNS-verified) so a
-   direct/srflx path is found even if the relay is unreachable; dead
-   TURN entries are gone so ICE gathering is never stalled by them. */
-function mpSha1Bytes(bytes){
- var ml=bytes.length,words=[],i;
- for(i=0;i<ml;i++)words[i>>2]=(words[i>>2]||0)|(bytes[i]<<(24-(i%4)*8));
- words[ml>>2]=(words[ml>>2]||0)|(0x80<<(24-(ml%4)*8));
- var total=((ml+9+63)>>6)<<4;
- words[total-1]=ml*8;
- var h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;
- function rol(x,n){return (x<<n)|(x>>>(32-n));}
- for(var b=0;b<total;b+=16){
-  var w=words.slice(b,b+16);
-  for(i=16;i<80;i++)w[i]=rol(w[i-3]^w[i-8]^w[i-14]^w[i-16],1);
-  var a=h0,bb=h1,c=h2,d=h3,e=h4;
-  for(i=0;i<80;i++){
-   var f,k;
-   if(i<20){f=(bb&c)|((~bb)&d);k=0x5A827999;}
-   else if(i<40){f=bb^c^d;k=0x6ED9EBA1;}
-   else if(i<60){f=(bb&c)|(bb&d)|(c&d);k=0x8F1BBCDC;}
-   else{f=bb^c^d;k=0xCA62C1D6;}
-   var tmp=(rol(a,5)+f+e+k+(w[i]|0))|0;
-   e=d;d=c;c=rol(bb,30);bb=a;a=tmp;}
-  h0=(h0+a)|0;h1=(h1+bb)|0;h2=(h2+c)|0;h3=(h3+d)|0;h4=(h4+e)|0;}
- var out=[];
- [h0,h1,h2,h3,h4].forEach(function(h){
-  out.push((h>>>24)&255,(h>>>16)&255,(h>>>8)&255,h&255);});
- return out;}
-function mpHmacSha1Base64(secret,msg){
- function bytesOf(s){var r=[];for(var i=0;i<s.length;i++)
-  r.push(s.charCodeAt(i)&255);return r;}
- var key=bytesOf(secret);
- if(key.length>64)key=mpSha1Bytes(key);
- while(key.length<64)key.push(0);
- var ipad=key.map(function(x){return x^0x36;}),
-     opad=key.map(function(x){return x^0x5c;});
- var digest=mpSha1Bytes(opad.concat(mpSha1Bytes(ipad.concat(bytesOf(msg)))));
- var bin='';digest.forEach(function(x){bin+=String.fromCharCode(x);});
- return btoa(bin);}
-function mpIceConfig(){
- /* No crypto.subtle anywhere: the HMAC above is pure JS, so Android
-    webviews without SubtleCrypto (non-secure contexts, old WebViews)
-    still mint a TURN credential. If even that fails (no btoa), fall
-    back to STUN-only instead of throwing and killing create/join. */
- var servers=[
-  {urls:'stun:stun.l.google.com:19302'},
-  {urls:'stun:stun1.l.google.com:19302'},
-  {urls:'stun:stun2.l.google.com:19302'},
-  {urls:'stun:stun.cloudflare.com:3478'},
-  {urls:'stun:global.stun.twilio.com:3478'},
-  {urls:'stun:stun.nextcloud.com:443'}];
- try{
-  var user=(Math.floor(Date.now()/1000)+86400)+':arstrike';
-  var cred=mpHmacSha1Base64('openrelayprojectsecret',user);
-  if(cred){
-   servers.push(
-    {urls:'turn:staticauth.openrelay.metered.ca:80',username:user,credential:cred},
-    {urls:'turn:staticauth.openrelay.metered.ca:443',username:user,credential:cred},
-    {urls:'turn:staticauth.openrelay.metered.ca:443?transport=tcp',username:user,credential:cred},
-    {urls:'turns:staticauth.openrelay.metered.ca:443?transport=tcp',username:user,credential:cred});
-  }
- }catch(e){/* STUN-only fallback */}
- return{iceTransportPolicy:'all',iceCandidatePoolSize:4,iceServers:servers};}
-function mpNewPeer(id){
- /* Some Android browsers reject our ICE config outright; retry with
-    PeerJS defaults rather than failing the whole room. */
- var opts={config:mpIceConfig(),debug:0,pingInterval:5000};
- try{return id?new Peer(id,opts):new Peer(opts);}
- catch(e){
-  try{return id?new Peer(id,{debug:0,pingInterval:5000})
-               :new Peer({debug:0,pingInterval:5000});}
-  catch(e2){return null;}}}
+/* ===== MQTT TRANSPORT =====
+   Envelope: every message carries _from (unique client id of the
+   sender phone), _to ('host' | 'all' | a specific client id),
+   _except (player id to skip, for broadcasts) and _mid (unique
+   message id for de-dupe across brokers). A phone ignores its own
+   echoed messages, duplicates arriving via a second broker, and
+   (as a guest) anything not sent by the host it joined. */
+var MP_BROKERS=[
+ 'wss://broker.emqx.io:8084/mqtt',
+ 'wss://broker.hivemq.com:8884/mqtt',
+ 'wss://test.mosquitto.org:8081'];
+var mpClients=[],mpClientId='',mpHostClientId='',mpTopic='',
+ mpGen=0,mpMsgSeq=0,mpSeenMsgs={},mpBrokerOk=0,mpRoomLive=false,
+ mpProbeTimer=null,mpConnectTimer=null,mpProbeCollision=false,
+ mpSentLog=[];
+function mpEnsureClientId(){
+ if(!mpClientId){
+  mpClientId='c'+Math.random().toString(36).slice(2,10)+
+   Date.now().toString(36);
+  mpClientToken=mpClientId;}
+ return mpClientId;}
+function mpTopicFor(code){
+ return 'arstrike/'+String(code||'').toLowerCase();}
+function mpEnsureMqttLib(cb,fail){
+ if(typeof mqtt!=='undefined'&&mqtt.connect){cb();return;}
+ loadScriptFallback([
+  'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
+  'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js',
+  'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js'])
+ .then(function(){
+  if(typeof mqtt!=='undefined'&&mqtt.connect)cb();else fail();})
+ .catch(fail);}
+function mpPublish(obj,to,exceptId){
+ if(!mpTopic)return false;
+ var env={},k;
+ for(k in obj)env[k]=obj[k];
+ env._from=mpEnsureClientId();env._to=to;
+ env._except=exceptId||null;env._pid=mpMyId;
+ env._mid=env._from+':'+(++mpMsgSeq);
+ if(isTest){mpSentLog.push(env);
+  if(mpSentLog.length>80)mpSentLog.shift();}
+ var payload;
+ try{payload=JSON.stringify(env);}catch(e){return false;}
+ var sent=false;
+ mpClients.forEach(function(rec){
+  if(rec.connected){
+   try{rec.client.publish(mpTopic,payload,{qos:1});sent=true;}
+   catch(e){}}});
+ return sent;}
+function mpSend(obj){ /* guest -> host; host -> broadcast to all */
+ if(mpIsHost){mpBroadcast(obj,null);return;}
+ mpPublish(obj,'host',null);}
+function mpSendTo(id,obj){ /* host -> one guest (by player id) */
+ var pl=mpPlayerById(id);
+ mpPublish(obj,(pl&&pl.token)?pl.token:id,null);}
+function mpBroadcast(obj,exceptId){
+ mpPublish(obj,'all',exceptId||null);}
+function mpSendJoin(){
+ mpSend({t:'join',name:mpMyName,token:mpEnsureClientId()});}
+function mpBrokerCount(){
+ mpBrokerOk=mpClients.filter(function(r){return r.connected;}).length;
+ return mpBrokerOk;}
+function mpConnectBrokers(onFirst){
+ /* Connect to every broker in parallel: whichever answers first
+    opens the room (failover), the rest join as redundant paths.
+    A broker that fails/times out (6s) simply never marks itself
+    connected; mqtt.js keeps retrying it in the background. */
+ var gen=mpGen,first=false;
+ MP_BROKERS.forEach(function(url,i){
+  var client;
+  try{
+   client=mqtt.connect(url,{
+    clientId:mpEnsureClientId()+'-'+i+'-'+
+     Math.random().toString(36).slice(2,6),
+    clean:true,keepalive:30,connectTimeout:6000,
+    reconnectPeriod:2500});}
+  catch(e){return;}
+  var rec={client:client,url:url,connected:false};
+  mpClients.push(rec);
+  client.on('connect',function(){
+   if(gen!==mpGen)return;
+   var wasDown=mpBrokerOk===0;
+   rec.connected=true;mpBrokerCount();
+   try{client.subscribe(mpTopic,{qos:1});}catch(e){}
+   if(!first){first=true;if(onFirst)onFirst();return;}
+   /* a path came back after a full outage: re-announce */
+   if(wasDown&&mpRoomLive){
+    mpStatus('Connected \u2713 '+(mpIsHost?
+     'room '+mpCode+' is live again.':'back in room '+mpCode+'.'));
+    if(mpIsHost)mpBroadcastState();
+    else if(!mpMyId)mpSendJoin();}});
+  client.on('message',function(topic,payload){
+   if(gen!==mpGen||topic!==mpTopic)return;
+   var d;
+   try{d=JSON.parse(payload.toString());}catch(e){return;}
+   mpHandleEnvelope(d);});
+  function down(){
+   if(gen!==mpGen||!rec.connected)return;
+   rec.connected=false;mpBrokerCount();
+   if(mpBrokerOk===0&&mpRoomLive)
+    mpStatus('Connection lost \u2014 reconnecting to server\u2026 keep this screen open.');}
+  client.on('close',down);
+  client.on('offline',down);
+  client.on('error',function(){
+   /* one broker erroring is fine: the others carry the room and
+      mqtt.js retries this one automatically */});});
+}
+function mpHandleEnvelope(d){
+ if(!d||typeof d!=='object'||!d.t)return;
+ if(d._from===mpClientId)return; /* own message echoed back */
+ if(d._mid){
+  if(mpSeenMsgs[d._mid])return; /* same msg via another broker */
+  mpSeenMsgs[d._mid]=Date.now();
+  var keys=Object.keys(mpSeenMsgs);
+  if(keys.length>400)keys.slice(0,200).forEach(function(k){
+   delete mpSeenMsgs[k];});}
+ if(d._except&&mpMyId&&d._except===mpMyId)return;
+ if(mpIsHost){
+  if(d.t==='hostProbe'){
+   if(mpRoomLive)mpPublish({t:'hostPresent'},d._from,null);
+   return;}
+  if(d.t==='hostPresent'){
+   if(d._to===mpClientId)mpProbeCollision=true;
+   return;}
+  if(d._to!=='host')return;
+  if(!mpRoomLive)return; /* still probing; guest resends join */
+  if(d.t==='join'||d.t==='hello'){
+   lastMpMsgAt=performance.now();
+   mpHostAcceptGuest(d._from,d);return;}
+  var pl=null;
+  mpPlayers.forEach(function(p){
+   if(p.token&&p.token===d._from)pl=p;});
+  if(!pl)return; /* unknown sender: not in this room */
+  pl.lastMsgAt=performance.now();
+  lastMpMsgAt=pl.lastMsgAt;
+  mpOnMessage(d,pl.id);
+  return;}
+ /* guest: only host broadcasts / messages addressed to me count */
+ if(d._to!=='all'&&d._to!==mpClientId)return;
+ if(mpHostClientId&&d._from!==mpHostClientId)return;
+ if(d.t==='welcome'||d.t==='reject')mpHostClientId=d._from;
+ lastMpMsgAt=performance.now();
+ mpOnMessage(d,null);}
 var mpJoinTimer=null,mpJoinAttempt=0,mpLastAction=null,mpConnecting=false,
  mpCounting=false,mpStartResendUntil=0;
 function mpSetConnecting(on){
@@ -2737,45 +2805,15 @@ function mpSetConnecting(on){
  if(on){var r=document.getElementById('mpRetryBtn');if(r)r.hidden=true;}}
 function mpFail(msg,action){
  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+ if(mpConnectTimer){clearTimeout(mpConnectTimer);mpConnectTimer=null;}
+ if(mpProbeTimer){clearTimeout(mpProbeTimer);mpProbeTimer=null;}
  mpSetConnecting(false);
  mpLastAction=action||mpLastAction;
  mpStatus(msg);
  var r=document.getElementById('mpRetryBtn');if(r)r.hidden=false;}
-function mpPeerErrorText(type,isHost){
- if(type==='peer-unavailable')return 'Room '+mpCode+' not found. Check the code — your friend must tap CREATE ROOM first and stay on that screen.';
- if(type==='network'||type==='server-error'||type==='socket-error'||type==='socket-closed')
-  return 'Could not reach the matchmaking server. Check internet on both phones, then RETRY.';
- if(type==='ssl-unavailable')return 'Secure connection unavailable in this browser. Open the game link in Safari/Chrome and RETRY.';
- if(type==='browser-incompatible')return 'This browser cannot do multiplayer. Open the game link in Safari/Chrome.';
- if(type==='webrtc')return 'Connection blocked by this network/browser. Try Wi-Fi on both phones, then RETRY.';
- if(type==='unavailable-id')return 'That room code was taken. Tap RETRY for a new code.';
- return (isHost?'Could not create room':'Could not join')+' ('+(type||'error')+'). Tap RETRY.';}
-function mpWatchIce(conn,onFail,isLive){
- try{
-  var pc=conn&&conn.peerConnection;if(!pc)return;
-  pc.addEventListener('iceconnectionstatechange',function(){
-   if(isLive?!isLive():(mpConn!==conn))return; /* stale attempt */
-   var st=pc.iceConnectionState;
-   if(st==='checking'&&mpConnecting)
-    mpStatus('Step 3/3: room found \u2713 \u2014 connecting'+
-     (mpIsHost?'':' (try '+mpJoinAttempt+'/3)')+'\u2026 keep both phones on this screen.');
-   else if((st==='connected'||st==='completed')&&mpConnecting)
-    mpStatus('Connected \u2713 Opening room\u2026');
-   else if(st==='disconnected'&&mpConnecting)
-    mpStatus('Connection wobbling\u2026 still trying, keep this screen open.');
-   else if(st==='failed'&&mpConnecting&&onFail)onFail();
-  });
- }catch(e){}}
 function mpStatus(t){var el=document.getElementById('mpStatus');
  if(el)el.textContent=t;
  var ls=document.getElementById('lobbyStatus');if(ls)ls.textContent=t;}
-function mpSend(obj){ /* guest -> host; host -> broadcast to all guests */
- if(mpIsHost){mpBroadcast(obj,null);return;}
- if(mpConn&&mpConn.open){try{mpConn.send(obj);}catch(e){}}}
-function mpSendTo(id,obj){var c=mpConns[id];
- if(c&&c.open){try{c.send(obj);}catch(e){}}}
-function mpBroadcast(obj,exceptId){
- for(var id in mpConns){if(id!==exceptId)mpSendTo(id,obj);}}
 function mpGenCode(){var chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789',c='';
  for(var i=0;i<4;i++)c+=chars[Math.floor(Math.random()*chars.length)];
  return c;}
@@ -2939,82 +2977,45 @@ function mpEnsureCameraThen(fn){
  enableGame(function(ok){mpPending=false;
   if(ok){document.getElementById('startScreen').classList.remove('hidden');fn();}
   else mpStatus('Camera is required for multiplayer. Allow camera, then try again.');});}
-function mpResetPeer(){
+function mpResetTransport(){
+ mpGen++; /* stale broker handlers from a previous room go deaf */
  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+ if(mpConnectTimer){clearTimeout(mpConnectTimer);mpConnectTimer=null;}
+ if(mpProbeTimer){clearTimeout(mpProbeTimer);mpProbeTimer=null;}
  mpSetConnecting(false);
- if(mpConn){try{mpConn.close();}catch(e){}mpConn=null;}
- for(var id in mpConns){try{mpConns[id].close();}catch(e){}}
- mpConns={};
- if(mpPeer){try{mpPeer.destroy();}catch(e){}mpPeer=null;}
+ var clients=mpClients;mpClients=[];mpBrokerOk=0;
+ clients.forEach(function(rec){
+  /* brief delay so a final leave/hostLeft publish can flush */
+  setTimeout(function(){
+   try{rec.client.end(true);}catch(e){}},350);});
  mpPlayers=[];mpMyId=null;mpSelectedTargetId=null;mpChipsKey='';
  mpOppJoined=false;mpMeReady=false;mpOppReady=false;
  mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;mpMatchEnded=false;
+ mpRoomLive=false;mpHostClientId='';mpTopic='';mpSeenMsgs={};
+ mpProbeCollision=false;
  oppSignature=null;oppVerified=false;allPeople=[];lastCandidates=[];
  lastOppBox=null;personBox=null;personSmooth=null;
  var tc=document.getElementById('targetChips');if(tc)tc.hidden=true;
  var sb=document.getElementById('spectateBanner');if(sb)sb.hidden=true;}
-function mpWireGuestConn(conn){
- /* Guest side: one connection, to the host hub. Handlers ignore any
-    stale connection (auto-retry creates a fresh peer; the OLD conn's
-    late close must never null the NEW one). */
- if(mpConn&&mpConn!==conn){try{mpConn.close();}catch(e){}}
- mpConn=conn;
- conn.on('open',function(){
-  if(mpConn!==conn)return;
-  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
-  mpSetConnecting(false);
-  mpStatus('Connected \u2713 Joining room '+mpCode+'\u2026');
-  lastMpMsgAt=performance.now();
-  mpSend({t:'hello',name:mpMyName,token:mpClientToken});
-  if(mpReadySeq>0)mpSendReady(); /* tapped READY before connecting */
-  mpShowLobby();mpLobbyUi();});
- conn.on('data',function(d){
-  if(mpConn!==conn)return;
-  lastMpMsgAt=performance.now();mpOnMessage(d,null);});
- conn.on('close',function(){if(mpConn===conn)mpHostGone();});
- conn.on('error',function(){if(mpConn===conn)mpHostGone();});}
-function mpWireHostConn(conn){
- /* Host side: up to 3 guest connections. The player id is assigned
-    when their hello arrives (deduped by client token, so a guest
-    auto-retry replaces its old connection instead of taking 2 slots). */
- var myId=null;
- conn.on('open',function(){
-  mpStatus('A player is connecting\u2026');});
- conn.on('data',function(d){
-  if(d&&d.t==='hello'){
-   myId=mpHostAcceptGuest(conn,d);
-   if(myId)lastMpMsgAt=performance.now();
-   return;}
-  if(!myId||mpConns[myId]!==conn)return; /* stale/replaced conn */
-  var pl=mpPlayerById(myId);
-  if(pl)pl.lastMsgAt=performance.now();
-  lastMpMsgAt=performance.now();
-  mpOnMessage(d,myId);});
- function gone(){
-  if(myId&&mpConns[myId]===conn)mpGuestGone(myId);}
- conn.on('close',gone);
- conn.on('error',gone);
- mpWatchIce(conn,null,function(){return !myId||mpConns[myId]===conn;});}
-function mpHostAcceptGuest(conn,d){
- var token=String(d.token||''),name=String(d.name||'PLAYER')
+function mpHostAcceptGuest(clientId,d){
+ var token=String(clientId||''),name=String(d.name||'PLAYER')
   .replace(/[<>&"']/g,'').slice(0,14).toUpperCase()||'PLAYER';
+ if(!token)return null;
  var existing=null;
  mpPlayers.forEach(function(pl){
-  if(token&&pl.token===token&&!pl.isHost)existing=pl;});
- if(existing){ /* retry/reconnect of a known guest: swap the conn */
-  var old=mpConns[existing.id];
-  if(old&&old!==conn){try{old.close();}catch(e){}}
-  mpConns[existing.id]=conn;existing.name=name;existing.left=false;
+  if(pl.token===token)existing=pl;});
+ if(existing){ /* re-join/reconnect of a known guest: same slot */
+  existing.name=name;existing.left=false;
   existing.lastMsgAt=performance.now();
-  mpSendTo(existing.id,{t:'welcome',id:existing.id,
-   players:mpSerializePlayers(),inMatch:mpInMatch});
+  mpPublish({t:'welcome',id:existing.id,hostId:mpClientId,
+   players:mpSerializePlayers(),inMatch:mpInMatch},token,null);
   mpBroadcastState();mpLobbyUi();return existing.id;}
  if(mpInMatch||mpCounting){
-  try{conn.send({t:'reject',reason:'That match already started. Wait for it to finish, then join with the same code.'});}catch(e){}
-  setTimeout(function(){try{conn.close();}catch(e){}},400);return null;}
+  mpPublish({t:'reject',reason:'That match already started. Wait for it to finish, then join with the same code.'},token,null);
+  return null;}
  if(mpPlayers.length>=MP_MAX){
-  try{conn.send({t:'reject',reason:'Room '+mpCode+' is full (4 players). Ask the host for a new room.'});}catch(e){}
-  setTimeout(function(){try{conn.close();}catch(e){}},400);return null;}
+  mpPublish({t:'reject',reason:'Room '+mpCode+' is full (4 players). Ask the host for a new room.'},token,null);
+  return null;}
  /* unique display name */
  var base=name,n=2;
  while(mpPlayers.some(function(pl){return pl.name===name;}))
@@ -3023,15 +3024,14 @@ function mpHostAcceptGuest(conn,d){
  while(mpPlayerById(id))id='p'+Math.floor(Math.random()*100000);
  var pl=mpNewPlayer(id,name,false);
  pl.token=token;pl.lastMsgAt=performance.now();
- mpPlayers.push(pl);mpConns[id]=conn;
+ mpPlayers.push(pl);
  mpStatus(name+' joined \u2014 '+mpPlayers.length+'/4 players. Everyone tap READY.');
- mpSendTo(id,{t:'welcome',id:id,players:mpSerializePlayers(),
-  inMatch:mpInMatch});
+ mpPublish({t:'welcome',id:id,hostId:mpClientId,
+  players:mpSerializePlayers(),inMatch:mpInMatch},token,null);
  mpBroadcastState();mpSyncLegacy();mpLobbyUi();
  return id;}
 function mpGuestGone(id){
  var pl=mpPlayerById(id);if(!pl)return;
- delete mpConns[id];
  if(mpInMatch||mpCounting){
   /* mid-match disconnect = eliminated; the rest fight on */
   pl.left=true;pl.alive=false;pl.hp=0;
@@ -3046,10 +3046,10 @@ function mpGuestGone(id){
 function mpHostGone(){
  if(mpFake||mpIsHost)return;
  var wasInMatch=mpInMatch||(playing&&mode==='mp');
- mpConn=null;
+ mpRoomLive=false;
  if(wasInMatch){mpEndMatch(null,'The host disconnected, so the match ended.');}
  else{
-  mpResetPeer();
+  mpResetTransport();
   document.getElementById('lobbyScreen').classList.add('hidden');
   document.getElementById('overScreen').classList.add('hidden');
   stage.classList.add('pregame');
@@ -3058,107 +3058,90 @@ function mpHostGone(){
   mpStatus('Host disconnected. Create a room or join another code.');
   layout();}}
 function mpCreateRoom(){
- if(typeof Peer==='undefined'){
-  mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','create');return;}
- mpResetPeer();mpIsHost=true;mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
- mpMyId='p0';mpPlayers=[mpNewPlayer('p0',mpMyName,true)];
- mpCode=mpGenCode();mpCreateTries++;
  mpSetConnecting(true);
- mpStatus('Step 1/2: connecting to server…');
- var peer=mpNewPeer('ar-strike-'+mpCode.toLowerCase());
- if(!peer){mpFail('Could not create room on this browser. Open the link in Chrome/Safari, then RETRY.','create');return;}
- mpPeer=peer;
- /* never hang on "Creating room…": 20s and we offer RETRY */
- mpJoinTimer=setTimeout(function(){
-  if(mpPeer===peer&&!peer.open)
-   mpFail('Room creation timed out. Check internet on this phone, then RETRY.','create');
- },20000);
- peer.on('open',function(){
-  if(mpPeer!==peer)return;
-  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
-  mpSetConnecting(false);
+ mpStatus('Connecting to server\u2026');
+ mpEnsureMqttLib(mpCreateRoomNow,function(){
+  mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','create');});}
+function mpCreateRoomNow(){
+ mpResetTransport();mpIsHost=true;mpMyName=mpMyDisplayName();
+ mpWins=0;mpOppWins=0;mpCreateTries=0;
+ mpMyId='p0';
+ var me=mpNewPlayer('p0',mpMyName,true);
+ me.token=mpEnsureClientId();mpPlayers=[me];
+ mpCode=mpGenCode();mpTopic=mpTopicFor(mpCode);
+ mpSetConnecting(true);
+ mpStatus('Connecting to server\u2026');
+ mpConnectBrokers(function(){mpHostProbe();});
+ /* 6s with no broker yet: say so, keep trying the others */
+ setTimeout(function(){
+  if(mpIsHost&&!mpRoomLive&&mpBrokerOk===0&&mpConnecting)
+   mpStatus('Connecting to server\u2026 still trying other servers, keep this screen open.');},6000);
+ mpConnectTimer=setTimeout(function(){
+  if(mpIsHost&&!mpRoomLive&&mpBrokerOk===0)
+   mpFail('Could not connect to the server. Check internet on this phone, then RETRY.','create');},15000);}
+function mpHostProbe(){
+ /* Make sure no other host already owns this code on the topic;
+    if one answers, quietly take a fresh code and probe again. */
+ mpProbeCollision=false;
+ mpPublish({t:'hostProbe'},'host',null);
+ setTimeout(function(){
+  if(mpIsHost&&!mpRoomLive)
+   mpPublish({t:'hostProbe'},'host',null);},600);
+ if(mpProbeTimer)clearTimeout(mpProbeTimer);
+ mpProbeTimer=setTimeout(function(){
+  if(!mpIsHost||mpRoomLive)return;
+  if(mpProbeCollision&&mpCreateTries<6){
+   mpCreateTries++;
+   var oldTopic=mpTopic;
+   mpCode=mpGenCode();mpTopic=mpTopicFor(mpCode);
+   mpClients.forEach(function(rec){
+    if(rec.connected){
+     try{rec.client.unsubscribe(oldTopic);
+      rec.client.subscribe(mpTopic,{qos:1});}catch(e){}}});
+   mpStatus('Connecting to server\u2026');
+   mpHostProbe();return;}
+  mpRoomLive=true;mpSetConnecting(false);
+  if(mpConnectTimer){clearTimeout(mpConnectTimer);mpConnectTimer=null;}
+  lastMpMsgAt=performance.now();
   mpShowLobby();
-  mpStatus('Step 2/2: room ready ✓ — share code '+mpCode+' with up to 3 friends (2–4 players). Keep this screen open.');});
- peer.on('connection',function(conn){
-  if(mpPeer!==peer)return;
-  /* free-for-all hub: accept up to 3 guests; mpHostAcceptGuest
-     enforces the 4-player cap / match-started rejection on hello */
-  mpStatus('A player is connecting\u2026');
-  mpWireHostConn(conn);});
- peer.on('error',function(err){
-  var type=err&&err.type;
-  if(type==='unavailable-id'&&mpCreateTries<6){mpCreateRoom();return;}
-  /* a late error after the room is open must not kill the lobby */
-  if(peer.open&&type!=='unavailable-id'){
-   mpStatus('Connection hiccup ('+(type||'error')+') — room '+mpCode+' is still open.');return;}
-  mpFail(mpPeerErrorText(type,true),'create');});
- peer.on('disconnected',function(){
-  /* host must stay reachable: rejoin signaling with backoff */
-  if(mpPeer!==peer||peer.destroyed)return;
-  mpStatus('Reconnecting room '+mpCode+'… keep this screen open.');
-  var tries=0;
-  (function again(){
-   if(mpPeer!==peer||peer.destroyed||!peer.disconnected)return;
-   try{peer.reconnect();}catch(e){}
-   if(++tries<8)setTimeout(again,1500*tries);
-   else mpStatus('Room connection lost. Tap LEAVE, then CREATE ROOM again.');
-  })();});}
+  mpStatus('Connected \u2713 Room '+mpCode+' ready \u2014 share this code with up to 3 friends (2\u20134 players). Keep this screen open.');
+ },1300);}
 function mpJoinRoom(){
- if(typeof Peer==='undefined'){
-  mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','join');return;}
  var code=(document.getElementById('mpCode').value||'')
   .toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(code.length!==4){mpStatus('Enter the 4-character room code first.');return;}
- mpClientToken='c'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);
- mpJoinAttempt=0;
- mpJoinAttemptRun(code);}
-function mpJoinAttemptRun(code){
- mpResetPeer();mpIsHost=false;mpCode=code;mpMyName=mpMyDisplayName();
- if(mpJoinAttempt===0){mpWins=0;mpOppWins=0;}
- mpJoinAttempt++;
  mpSetConnecting(true);
- mpStatus('Step 1/3: connecting to server (try '+mpJoinAttempt+'/3)…');
- var peer=mpNewPeer(null),settled=false;
- if(!peer){mpFail('Could not join on this browser. Open the link in Chrome/Safari, then RETRY.','join');return;}
- mpPeer=peer;
- function attemptFailed(reason){
-  if(settled||mpPeer!==peer)return;settled=true;
-  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
-  if(mpJoinAttempt<3){
-   /* automatic retry with a FRESH peer (fresh ICE gathering and a
-      fresh TURN credential) before bothering the player */
-   mpStatus('Still connecting to room '+code+'… automatic retry '+
-    (mpJoinAttempt+1)+'/3, keep both phones on this screen…');
-   setTimeout(function(){if(mpConnecting)mpJoinAttemptRun(code);},600);
-  }else{
-   mpFail(reason||('Could not join room '+code+' after 3 tries. Make sure your friend created the room and is still on the code screen, both phones have internet (same Wi-Fi works best), then RETRY.'),'join');
-  }}
- /* Generous per-attempt timeout: ICE + relay allocation on mobile
-    networks regularly needs >4.5s (the old limit, which killed
-    healthy joins). 12s × 3 fresh attempts, then a clear error. */
- mpJoinTimer=setTimeout(function(){attemptFailed();},12000);
- peer.on('open',function(){
-  if(mpPeer!==peer||settled)return;
-  mpStatus('Step 2/3: finding room '+code+' (try '+mpJoinAttempt+'/3)…');
-  var conn;
-  try{conn=peer.connect('ar-strike-'+code.toLowerCase(),
-   {reliable:true,serialization:'json'});}
-  catch(e){attemptFailed();return;}
-  mpWireGuestConn(conn);
-  mpWatchIce(conn,function(){attemptFailed();},
-   function(){return mpConn===conn;});
-  conn.on('open',function(){if(mpConn===conn)settled=true;});});
- peer.on('error',function(err){
-  if(mpPeer!==peer)return;
-  var type=err&&err.type;
-  if(settled&&mpConn&&mpConn.open)return;
-  /* peer-unavailable is NOT always final: the host's signaling
-     socket may be mid-reconnect, so it goes through the same
-     3-try fresh-peer retry; only the last try reports not-found */
-  attemptFailed(mpPeerErrorText(type,false));});
- peer.on('disconnected',function(){
-  if(mpPeer===peer&&!peer.destroyed&&!settled){
-   try{peer.reconnect();}catch(e){}}});}
+ mpStatus('Connecting to server\u2026');
+ mpEnsureMqttLib(function(){mpJoinRoomNow(code);},function(){
+  mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','join');});}
+function mpJoinRoomNow(code){
+ mpResetTransport();mpIsHost=false;mpCode=code;
+ mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
+ mpEnsureClientId();mpTopic=mpTopicFor(code);
+ mpSetConnecting(true);
+ mpStatus('Connecting to server\u2026');
+ mpConnectBrokers(function(){
+  mpRoomLive=true; /* in the room flow, awaiting host welcome */
+  mpSetConnecting(false);
+  lastMpMsgAt=performance.now();
+  mpShowLobby();
+  mpStatus('Connected \u2713 waiting for host\u2026 joining room '+code+'. Keep both phones on this screen.');
+  mpSendJoin();});
+ setTimeout(function(){
+  if(!mpIsHost&&!mpMyId&&mpBrokerOk===0&&mpConnecting)
+   mpStatus('Connecting to server\u2026 still trying other servers, keep this screen open.');},6000);
+ /* join is re-sent every 1.5s by the heartbeat until welcome;
+    20s with no welcome = no host on that code (or no server) */
+ mpJoinTimer=setTimeout(function(){
+  if(mpMyId)return;
+  var msg=mpBrokerOk===0?
+   'Could not connect to the server. Check internet on this phone, then RETRY.':
+   'Connected \u2713 but no host answered for room '+code+'. Make sure your friend tapped CREATE ROOM and is still on the code screen, check the code, then RETRY.';
+  mpResetTransport();
+  document.getElementById('lobbyScreen').classList.add('hidden');
+  stage.classList.add('pregame');
+  document.getElementById('startScreen').classList.remove('hidden');
+  setModeUi(true);mpFail(msg,'join');layout();},20000);}
 bindTap(document.getElementById('createRoomBtn'),function(){
  mpResetReadyIntent();mpCreateTries=0;mpEnsureCameraThen(mpCreateRoom);});
 bindTap(document.getElementById('joinRoomBtn'),function(){
@@ -3446,13 +3429,11 @@ function mpUpdate(dt,now){
   if(now-lastMpSend>=350){lastMpSend=now;mpBroadcastState();}
   /* a guest silent >7s mid-match is eliminated, match fights on */
   mpPlayers.slice().forEach(function(pl){
-   if(!pl.isHost&&!pl.left&&pl.lastMsgAt&&now-pl.lastMsgAt>7000){
-    var c=mpConns[pl.id];
-    if(c){try{c.close();}catch(e){}}
-    mpGuestGone(pl.id);}});
+   if(!pl.isHost&&!pl.left&&pl.lastMsgAt&&now-pl.lastMsgAt>7000)
+    mpGuestGone(pl.id);});
  }else{
   /* guest heartbeat to host ~8x/sec */
-  if(now-lastMpSend>=120){lastMpSend=now;mpSend({t:'pos'});}
+  if(now-lastMpSend>=300){lastMpSend=now;mpSend({t:'heartbeat'});}
   if(mpInMatch&&now-lastMpMsgAt>7000)mpHostGone();
  }}
 function mpShootHit(cx,cy,now){
@@ -3635,7 +3616,7 @@ function mpOnDisconnect(){ /* legacy entry: route by role */
 function mpLeave(){
  if(mpIsHost&&!mpFake)mpBroadcast({t:'hostLeft'},null);
  else if(!mpFake)mpSend({t:'leave'});
- mpResetPeer();mpResetReadyIntent();mpFake=false;mode='solo';maxHp=100;mpInMatch=false;
+ mpResetTransport();mpResetReadyIntent();mpFake=false;mode='solo';maxHp=100;mpInMatch=false;
  stage.classList.remove('mpMode');
  playing=false;firing=false;walkHold=false;stopMusic();
  document.getElementById('oppHud').hidden=true;
@@ -3683,7 +3664,7 @@ function mpOnMessage(d,fromId){
    mpMaybeRematch();
   }else if(d.t==='leave'&&pl){
    mpGuestGone(fromId);
-  } /* 'pos' heartbeat: lastMsgAt already updated by wiring */
+  } /* heartbeat: lastMsgAt already updated by transport */
   return;}
  if(mpFake){
   /* test hook: simulated opponent(s) act through the host logic */
@@ -3694,11 +3675,14 @@ function mpOnMessage(d,fromId){
   else if(d.t==='shot'&&mpInMatch)sndEnemyShot(12);
   return;}
  /* ---- guest: messages from the host hub ---- */
+ if(!mpMyId&&d.t!=='welcome'&&d.t!=='reject')return;
+ if(d.t==='heartbeat'){return;}
  if(d.t==='welcome'){
+  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
   mpMyId=String(d.id);
   mpApplyPlayers(d.players);
   if(mpReadySeq>0&&!mpReadyAcked())mpSendReady();
-  mpStatus('Connected \u2713 Room '+mpCode+' \u2014 '+
+  mpStatus('Joined \u2713 Room '+mpCode+' \u2014 '+
    mpPlayers.length+'/4 players. Everyone tap READY.');
   mpShowLobby();mpLobbyUi();
  }else if(d.t==='readyAck'){
@@ -3712,7 +3696,7 @@ function mpOnMessage(d,fromId){
     'Not ready \u2014 tap READY when you are set.');}
  }else if(d.t==='reject'){
   var reason=String(d.reason||'Could not join that room.');
-  mpResetPeer();
+  mpResetTransport();
   document.getElementById('lobbyScreen').classList.add('hidden');
   stage.classList.add('pregame');
   document.getElementById('startScreen').classList.remove('hidden');
@@ -4100,25 +4084,25 @@ function drawMpPerson(){
 
 /* lobby / rematch heartbeat + reliability resends */
 setInterval(function(){
- if(mpPeer&&!mpPeer.destroyed&&mpPeer.disconnected){
-  try{mpPeer.reconnect();}catch(e){}}
- if(mpFake)return;
+ if(mpFake||!mpRoomLive)return;
  var now=performance.now();
  var inLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
  if(mpIsHost){
+  mpBroadcast({t:'heartbeat'},null);
   if(mpPlayers.length>1)mpBroadcastState();
   /* lobby guest silent >9s: drop them so the room can start */
   if(inLobby)mpPlayers.slice().forEach(function(pl){
-   if(!pl.isHost&&pl.lastMsgAt&&now-pl.lastMsgAt>9000){
-    var c=mpConns[pl.id];
-    if(c){try{c.close();}catch(e){}}
-    mpGuestGone(pl.id);}});
+   if(!pl.isHost&&pl.lastMsgAt&&now-pl.lastMsgAt>9000)
+    mpGuestGone(pl.id);});
   if(mpStartResendUntil&&now<mpStartResendUntil)
    mpBroadcast({t:'start',players:mpSerializePlayers()},null);
- }else if(mpConn&&mpConn.open){
-  if(inLobby&&!mpMyId)
-   mpSend({t:'hello',name:mpMyName,token:mpClientToken});
-  else if(inLobby&&mpReadySeq>0)
+ }else if(!mpMyId){
+  /* still joining: re-send join until the host welcomes us
+     (covers joining during the host probe / a lost welcome) */
+  if(inLobby)mpSendJoin();
+ }else{
+  mpSend({t:'heartbeat'});
+  if(inLobby&&mpReadySeq>0)
    mpSendReady(); /* until acked; harmless duplicate after */
   else if(inLobby&&mpMe())
    mpSend({t:'ready',ready:mpMe().ready,seq:0});
@@ -4201,7 +4185,8 @@ if(isTest){
    chipsVisible:!document.getElementById('targetChips').hidden,
    spectateVisible:!document.getElementById('spectateBanner').hidden,
    meReady:mpMeReady,oppReady:mpOppReady,oppJoined:mpOppJoined,
-   peerLib:typeof Peer!=='undefined',detState:detState,
+   mqttLib:typeof mqtt!=='undefined',brokers:mpBrokerOk,
+   clientId:mpClientId,roomLive:mpRoomLive,detState:detState,
    enemies:enemies.length,
    person:personSmooth?{x:Math.round(personSmooth.x),y:Math.round(personSmooth.y),
     w:Math.round(personSmooth.w),h:Math.round(personSmooth.h)}:null,
@@ -4277,6 +4262,18 @@ if(isTest){
     mpPlayers.push(mpNewPlayer('p'+i,'PLAYER '+(i+1),i===0));
    mode='mp';mpShowLobby();return true;},
   mpMessage:function(d,fromId){mpOnMessage(d,fromId);},
+  mpFeed:function(d){mpHandleEnvelope(d);},
+  mpSent:function(){return mpSentLog.slice();},
+  mpTransportSetup:function(role){
+   mpResetTransport();mpFake=false;mpCode='TEST';
+   mpTopic=mpTopicFor('TEST');mpRoomLive=true;
+   mpEnsureClientId();mpSentLog=[];mpSeenMsgs={};
+   if(role==='host'){mpIsHost=true;mpMyId='p0';mpMyName='PLAYER 1';
+    var me=mpNewPlayer('p0','PLAYER 1',true);
+    me.token=mpClientId;mpPlayers=[me];}
+   else{mpIsHost=false;mpMyId=null;mpMyName='PLAYER 2';
+    mpPlayers=[];}
+   mode='mp';return mpClientId;},
   mpShoot:function(){if(playing)shoot(performance.now());}};
 }
 })();
