@@ -204,6 +204,48 @@
   #desktopGate{background:#070b09}
 
   /* stage is always logical landscape: size overlay type by stage height */
+  /* ===== MULTIPLAYER UI ===== */
+  .modeToggle{display:flex;gap:0;border:2px solid rgba(255,255,255,.35);border-radius:26px;overflow:hidden}
+  .modeToggle button{padding:9px 30px;border:none;background:rgba(0,0,0,.45);color:rgba(255,255,255,.75);
+    font-family:Oswald,sans-serif;font-size:17px;font-weight:700;letter-spacing:3px;touch-action:none}
+  .modeToggle button.on{background:linear-gradient(180deg,#ff5a3c,#c81e0e);color:#fff}
+  #mpPanel{display:flex;flex-direction:column;align-items:center;gap:8px}
+  #mpPanel[hidden]{display:none}
+  .mpRow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .mpInput{height:46px;border-radius:23px;border:2px solid rgba(255,255,255,.4);
+    background:rgba(0,0,0,.55);color:#fff;text-align:center;outline:none;
+    font-family:Oswald,sans-serif;font-size:17px;font-weight:700;letter-spacing:3px;
+    text-transform:uppercase;touch-action:auto;user-select:text;-webkit-user-select:text}
+  .mpInput::placeholder{color:rgba(255,255,255,.45)}
+  #mpName{width:210px}
+  #mpCode{width:150px;font-size:22px;letter-spacing:8px}
+  .mpBtn{min-height:46px;padding:8px 30px;border-radius:26px;border:none;color:#fff;
+    font-family:Oswald,sans-serif;font-size:18px;font-weight:700;letter-spacing:3px;touch-action:none;
+    background:linear-gradient(180deg,#ff5a3c,#c81e0e);
+    box-shadow:0 6px 22px rgba(255,60,30,.4),inset 0 1px 0 rgba(255,255,255,.4)}
+  .mpBtn.green{background:linear-gradient(180deg,#22c55e,#137a3a);
+    box-shadow:0 6px 22px rgba(34,197,94,.4),inset 0 1px 0 rgba(255,255,255,.4)}
+  .mpBtn:disabled{opacity:.45}
+  .mpBtn:active{transform:scale(.96)}
+  #mpStatus{margin:0;font-size:14px;font-weight:700;letter-spacing:.5px;color:#ffe2ae;
+    text-shadow:0 1px 4px #000;min-height:18px;max-width:620px}
+  #roomCodeBig{font-family:Oswald,sans-serif;font-size:64px;font-weight:700;letter-spacing:16px;
+    line-height:1;color:#8dff57;text-shadow:0 4px 24px rgba(0,0,0,.8);margin:0 0 0 16px}
+  .lobbyPlayers{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .lobbyCard{min-width:190px;padding:12px 20px;border-radius:16px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25)}
+  .lobbyCard .nm{font-family:Oswald,sans-serif;font-size:21px;font-weight:700;letter-spacing:2px}
+  .lobbyCard .st{font-size:13px;font-weight:700;letter-spacing:2px;color:rgba(255,255,255,.65)}
+  .lobbyCard .st.ready{color:#37e08b}
+  #countNum{font-family:Oswald,sans-serif;font-size:130px;font-weight:700;line-height:1;
+    color:#ff4b3a;text-shadow:0 6px 34px rgba(0,0,0,.85)}
+  #oppHud{position:absolute;top:calc(8px + var(--sa-t,0px));left:50%;transform:translateX(-50%);
+    z-index:9;pointer-events:none;text-align:center;width:min(320px,44vw);
+    font-size:12px;font-weight:700;letter-spacing:2px;text-shadow:0 1px 3px #000}
+  #oppHud[hidden]{display:none}
+  #oppBarWrap{height:9px;margin-top:3px;background:rgba(0,0,0,.55);
+    border:1px solid rgba(255,255,255,.5);border-radius:5px;overflow:hidden}
+  #oppBar{height:100%;width:100%;background:linear-gradient(90deg,#ff3b30,#ff7a4d);transition:width .15s}
   @container (max-height:430px){
     .overlay{gap:4px}
     h1{font-size:40px}
@@ -214,6 +256,15 @@
     .soundBtn{font-size:16px;padding:8px 26px}
     .safety{font-size:10.5px;line-height:1.3;max-width:680px}
     .phoneIco{font-size:32px}
+    .modeToggle button{padding:6px 22px;font-size:14px}
+    #mpPanel{gap:5px}
+    .mpInput{height:38px;font-size:14px}
+    #mpCode{font-size:18px}
+    .mpBtn{min-height:38px;font-size:15px;padding:6px 22px}
+    #mpStatus{font-size:12px;min-height:15px}
+    #roomCodeBig{font-size:44px}
+    .lobbyCard{padding:8px 16px;min-width:160px}
+    #countNum{font-size:84px}
   }
 </style>
 </head>
@@ -365,6 +416,8 @@
     <div class="row"><span class="ammo" id="ammo">60<span style="opacity:.65;font-size:13px"> / 60</span></span></div>
   </div>
   <div id="waveToast">WAVE 1</div>
+  <div id="oppHud" hidden><span id="oppName">OPPONENT</span> · <span id="oppHpNum">500</span> HP
+    <div id="oppBarWrap"><div id="oppBar"></div></div></div>
 
   <div id="topBtns">
     <button class="miniBtn" id="flipBtn" type="button" aria-label="Flip view" title="Flip view">⇅</button>
@@ -381,20 +434,63 @@
 
   <div class="overlay" id="startScreen">
     <h1>AR <span class="red">STRIKE</span></h1>
+    <div class="modeToggle" role="group" aria-label="Game mode">
+      <button id="modeSoloBtn" type="button" class="on">SOLO</button>
+      <button id="modeMpBtn" type="button">MULTIPLAYER</button>
+    </div>
     <div class="startBtns">
       <button class="bigBtn soundBtn" id="soundTestBtn" type="button">🔊 TAP FOR SOUND</button>
       <button class="bigBtn" id="startBtn" type="button">▶ ENABLE CAMERA</button>
+    </div>
+    <div id="mpPanel" hidden>
+      <div class="mpRow">
+        <input class="mpInput" id="mpName" type="text" maxlength="12" placeholder="YOUR NAME" autocomplete="off">
+        <button class="mpBtn green" id="createRoomBtn" type="button">CREATE ROOM</button>
+      </div>
+      <div class="mpRow">
+        <input class="mpInput" id="mpCode" type="text" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+        <button class="mpBtn" id="joinRoomBtn" type="button">JOIN ROOM</button>
+      </div>
+      <p id="mpStatus">Create a room and share the code, or join with a friend's code.</p>
     </div>
     <p class="safety">⚠ Safe open area only — never aim at real people.</p>
     <p id="fsHint" hidden>For full screen, open in Safari/Chrome</p>
     <button class="miniBtn" id="flipBtnStart" type="button" aria-label="Flip view. Long-press for camera rotation" title="Flip view">⇅ FLIP</button>
   </div>
 
+  <div class="overlay hidden" id="lobbyScreen">
+    <h1>ROOM <span class="red">CODE</span></h1>
+    <p id="roomCodeBig">----</p>
+    <p class="sub" id="lobbyHint">Share this code with your friend. Both players tap READY.</p>
+    <div class="lobbyPlayers">
+      <div class="lobbyCard"><div class="nm" id="lobbyMe">PLAYER 1</div>
+        <div class="st" id="lobbyMeSt">NOT READY</div></div>
+      <div class="lobbyCard"><div class="nm" id="lobbyOpp">WAITING…</div>
+        <div class="st" id="lobbyOppSt">NOT JOINED</div></div>
+    </div>
+    <div class="startBtns">
+      <button class="bigBtn soundBtn" id="readyBtn" type="button">✓ READY</button>
+      <button class="bigBtn" id="startMatchBtn" type="button" disabled style="opacity:.45">▶ START MATCH</button>
+      <button class="bigBtn" id="leaveLobbyBtn" type="button" style="background:linear-gradient(180deg,#5a646c,#2c3338);box-shadow:none">LEAVE</button>
+    </div>
+    <p id="lobbyStatus" class="safety"></p>
+    <button class="miniBtn" id="flipBtnLobby" type="button" aria-label="Flip view" title="Flip view"
+      style="position:absolute;right:calc(10px + var(--sa-r,0px));bottom:calc(10px + var(--sa-b,0px));width:auto;height:34px;padding:0 14px;border-radius:17px;font-size:12px;letter-spacing:1.5px">⇅ FLIP</button>
+  </div>
+
+  <div class="overlay hidden" id="countScreen" style="background:rgba(0,0,0,.35);z-index:30">
+    <div id="countNum">3</div>
+    <p class="sub">Aim at your opponent — hold FIRE to shoot.</p>
+  </div>
+
   <div class="overlay hidden" id="overScreen">
-    <h1>YOU <span class="red">DIED</span></h1>
+    <h1 id="overTitle">YOU <span class="red">DIED</span></h1>
     <div id="finalScore">SCORE 0</div>
     <p class="sub" id="finalStats"></p>
-    <button class="bigBtn" id="restartBtn" type="button">↻ PLAY AGAIN</button>
+    <div class="startBtns">
+      <button class="bigBtn" id="restartBtn" type="button">↻ PLAY AGAIN</button>
+      <button class="bigBtn hidden" id="leaveBtn" type="button" style="display:none;background:linear-gradient(180deg,#5a646c,#2c3338);box-shadow:none">LEAVE</button>
+    </div>
   </div>
 
   <div class="overlay hidden" id="desktopGate">
@@ -418,6 +514,7 @@
 </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 (function(){
 "use strict";
@@ -588,6 +685,7 @@ layout();
 
 var playing=false,cameraOn=false,muted=false,starting=false;
 var MAG_SIZE=60,RELOAD_MS=1600;
+var mode='solo',maxHp=100;
 var hp=100,ammo=MAG_SIZE,reserve=600,score=0,kills=0,wave=1,killsThisWave=0;
 var lastHurtAt=-99999,hurtCooldownUntil=0;
 var firing=false,lastShot=0,lastFireDown=0,reloading=false,reloadEnd=0;
@@ -1129,13 +1227,17 @@ setTimeout(function(){try{ensureMusicEl();}catch(e){}},900); /* pre-render loop 
 /* ---------- HUD ---------- */
 function updateHUD(){
  hpNum.textContent=Math.max(0,Math.ceil(hp));
- hpBar.style.width=clamp(hp,0,100)+'%';
- hpBar.style.background=hp>50?'linear-gradient(90deg,#37e08b,#8dff57)':
-  hp>25?'linear-gradient(90deg,#ffb340,#ffd257)':'linear-gradient(90deg,#ff3b30,#ff7a4d)';
+ var hpFrac=clamp(hp/maxHp,0,1);
+ hpBar.style.width=(hpFrac*100)+'%';
+ hpBar.style.background=hpFrac>.5?'linear-gradient(90deg,#37e08b,#8dff57)':
+  hpFrac>.25?'linear-gradient(90deg,#ffb340,#ffd257)':'linear-gradient(90deg,#ff3b30,#ff7a4d)';
+ if(mode==='mp'&&oppEntity){
+  document.getElementById('oppHpNum').textContent=Math.max(0,Math.ceil(oppEntity.hp));
+  document.getElementById('oppBar').style.width=clamp(oppEntity.hp/500*100,0,100)+'%';}
  ammoEl.innerHTML=(reloading?'--':ammo)+'<span style="opacity:.65;font-size:14px"> / '+MAG_SIZE+'</span>';
  ammoEl.className='ammo'+(ammo<=10&&!reloading?' low':'');
  scoreEl.textContent=score;
- lowHp.style.opacity=(playing&&hp<=30)?(0.55+0.3*Math.sin(performance.now()/280)):0;
+ lowHp.style.opacity=(playing&&hp<=maxHp*.3)?(0.55+0.3*Math.sin(performance.now()/280)):0;
 }
 function toast(t){waveToast.textContent=t;toastT=1.8;}
 
@@ -1329,6 +1431,8 @@ function shoot(now){
  var cy=aimY+(Math.random()+Math.random()-1)*spread*.85;
  tracers.push({x1:m.x,y1:m.y,x2:cx,y2:cy,t:0,life:.055});
  smoke(m.x,m.y-6);if(Math.random()<.8)shell();
+ if(mode==='mp'){mpShootHit(cx,cy,now);
+  if(ammo===0)startReload();updateHUD();return;}
  var best=null,bestD=1e9;
  if(lockTarget&&lockTarget.state!=='dead'&&Math.abs(lockTarget.rel)<=46){
   var lb=hitbox(lockTarget);
@@ -1384,6 +1488,9 @@ function hurtPlayer(d){if(!playing)return;
  hp-=d;dmgT=1;sndHurt();
  shake=Math.min(1,shake+.7);updateHUD();if(hp<=0){hp=0;gameOver();}}
 function gameOver(){playing=false;firing=false;walkHold=false;stopMusic();
+ document.getElementById('overTitle').innerHTML='YOU <span class="red">DIED</span>';
+ document.getElementById('restartBtn').textContent='↻ PLAY AGAIN';
+ document.getElementById('leaveBtn').style.display='none';
  stage.classList.add('pregame');
  lockTarget=null;lockLabel='';
  document.getElementById('finalScore').textContent='SCORE '+score;
@@ -1803,7 +1910,7 @@ function draw(){
 function moveForward(m){
  var h=heading*DEG;px+=Math.sin(h)*m;py-=Math.cos(h)*m;walked+=m;
  if(walked-spawnMark>=14){spawnMark=walked;
-  if(playing)spawnEnemy();}
+  if(playing&&mode==='solo')spawnEnemy();}
 }
 function doStep(){
  if(!playing)return;
@@ -1824,6 +1931,12 @@ function frame(now){
  if(playing){
   if(walkHold){var m=1.45*dt;moveForward(m);walkAcc+=m;
    if(walkAcc>=.7){walkAcc-=.7;steps++;lastStepAt=now;sndStep();}updateHUD();}
+  if(firing&&!reloading&&now-lastShot>=86)shoot(now);
+  if(reloading&&now>=reloadEnd){reloading=false;
+   var need=MAG_SIZE-ammo,take=Math.min(need,reserve);
+   ammo+=take;reserve-=take;updateHUD();}
+  if(mode==='mp'){mpUpdate(dt,now);}
+  else{
   /* slow HP regen after 4s without damage: game lasts, not ends fast */
   if(hp>0&&hp<100&&now-lastHurtAt>4000){hp=Math.min(100,hp+dt*4.5);updateHUD();}
   spawnTimer-=dt;
@@ -1831,10 +1944,6 @@ function frame(now){
   if(spawnTimer<=0&&alive<Math.min(2+wave,5)){
    spawnEnemy();spawnTimer=Math.max(1.3,2.9-wave*.17)*rand(.8,1.25);}
   updateAutoAim(dt,now);
-  if(firing&&!reloading&&now-lastShot>=86)shoot(now);
-  if(reloading&&now>=reloadEnd){reloading=false;
-   var need=MAG_SIZE-ammo,take=Math.min(need,reserve);
-   ammo+=take;reserve-=take;updateHUD();}
   enemies=enemies.filter(function(e){
    e.flash=Math.max(0,e.flash-dt*7);e.muzzle=Math.max(0,e.muzzle-dt*9);
    e.fade=Math.min(1,(e.fade||0)+dt*1.8);
@@ -1902,6 +2011,7 @@ function frame(now){
     ea.x-=sdx/sd*push;ea.y-=sdy/sd*push;
     eb.x+=sdx/sd*push;eb.y+=sdy/sd*push;}
   }
+  } /* end solo-only update */
  }
  particles=particles.filter(function(p){p.t+=dt;if(p.t>=p.life)return false;
   if(p.type==='blood'||p.type==='shell')p.vy+=620*dt;
@@ -1944,7 +2054,7 @@ function frame(now){
  if(dmgT>0){dmgT-=dt*1.7;dmgFlash.style.opacity=clamp(dmgT,0,1)*.9;}
  if(toastT>0){toastT-=dt;waveToast.style.opacity=clamp(Math.min(toastT,1.8-toastT)*2.2,0,1);}
  else waveToast.style.opacity=0;
- if(playing&&hp<=30)updateHUD();
+ if(playing&&hp<=maxHp*.3)updateHUD();
  draw();
 }
 requestAnimationFrame(frame);updateHUD();
@@ -2136,6 +2246,7 @@ document.getElementById('musicBtn').addEventListener('click',function(){
 updateMusicBtn();
 stage.addEventListener('contextmenu',function(e){e.preventDefault();});
 window.addEventListener('keydown',function(e){
+ if(e.target&&e.target.tagName==='INPUT')return;
  if(e.code==='Space'&&playing&&!e.repeat){e.preventDefault();initAudio();firing=true;
   if(!reloading)shoot(performance.now());}
  if(e.code==='KeyR')startReload();
@@ -2151,6 +2262,8 @@ document.addEventListener('gesturestart',function(e){e.preventDefault();});
 
 /* ---------- start: camera mandatory ---------- */
 function resetGame(){
+ mode='solo';maxHp=100;
+ document.getElementById('oppHud').hidden=true;
  hp=100;ammo=MAG_SIZE;reserve=600;score=0;kills=0;wave=1;killsThisWave=0;
  enemies=[];particles=[];tracers=[];popups=[];lockTarget=null;
  px=0;py=0;steps=0;walked=0;spawnMark=0;walkAcc=0;
@@ -2188,7 +2301,8 @@ function showCamRetry(){
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('camRetry').classList.remove('hidden');
 }
-function enableGame(){
+var enableCb=null;
+function enableGame(cb){if(cb)enableCb=cb;
  /* TAP 1: fire motion permission + getUserMedia synchronously,
     before any await, then wait for both with allSettled. */
  if(starting)return;starting=true;
@@ -2217,9 +2331,11 @@ function enableGame(){
   if(camOk||isTest){
    enabled=true;setStartLabel();
    document.getElementById('camRetry').classList.add('hidden');
-   document.getElementById('startScreen').classList.remove('hidden');
+   if(!mpPending)document.getElementById('startScreen').classList.remove('hidden');
    layout();
-  }else showCamRetry();
+   if(enableCb){var f=enableCb;enableCb=null;f(true);}
+  }else{showCamRetry();
+   if(enableCb){var f2=enableCb;enableCb=null;f2(false);}}
  });
 }
 function startGame(){
@@ -2240,10 +2356,359 @@ startBtn.addEventListener('click',function(){goFullscreen();startGame();});
 if(soundTestBtn)soundTestBtn.addEventListener('click',function(){
  goFullscreen();testSound();});
 document.getElementById('restartBtn').addEventListener('click',function(){
- goFullscreen();startGame();});
+ goFullscreen();
+ if(mode==='mp')mpRematch();else startGame();});
+document.getElementById('leaveBtn').addEventListener('click',function(){mpLeave();});
 document.getElementById('retryBtn').addEventListener('click',function(){
  goFullscreen();enableGame();});
 setStartLabel();
+
+
+/* ================================================================
+   MULTIPLAYER — peer-to-peer via PeerJS free cloud signaling.
+   Host peer id: ar-strike-<4-char code>. No account, no server of
+   ours; works from static hosting (GitHub Pages). Data channel
+   carries position (~12/sec), shots, hits and lobby state.
+   Solo mode above is untouched.
+   ================================================================ */
+var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
+ mpMyName='PLAYER 1',mpOppName='',mpMeReady=false,mpOppReady=false,
+ mpOppJoined=false,mpInMatch=false,mpWins=0,mpOppWins=0,
+ mpRematchMe=false,mpRematchOpp=false,mpCreateTries=0,
+ oppEntity=null,oppBearing=0,oppDistT=16,oppStrafeVel=0,
+ lastMpSend=0,lastMpMsgAt=0,mpFake=false;
+var MP_HP=500;
+function mpStatus(t){var el=document.getElementById('mpStatus');
+ if(el)el.textContent=t;
+ var ls=document.getElementById('lobbyStatus');if(ls)ls.textContent=t;}
+function mpSend(obj){if(mpConn&&mpConn.open){try{mpConn.send(obj);}catch(e){}}}
+function mpGenCode(){var chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789',c='';
+ for(var i=0;i<4;i++)c+=chars[Math.floor(Math.random()*chars.length)];
+ return c;}
+function mpMyDisplayName(){
+ var v=(document.getElementById('mpName').value||'').trim().toUpperCase();
+ return v||(mpIsHost?'PLAYER 1':'PLAYER 2');}
+function setModeUi(mp){
+ document.getElementById('modeSoloBtn').className=mp?'':'on';
+ document.getElementById('modeMpBtn').className=mp?'on':'';
+ document.getElementById('mpPanel').hidden=!mp;
+ startBtn.style.display=mp?'none':'';
+ if(!mp)mpStatus('Create a room and share the code, or join with a friend\'s code.');
+ layout();}
+document.getElementById('modeSoloBtn').addEventListener('click',function(){
+ goFullscreen();setModeUi(false);});
+document.getElementById('modeMpBtn').addEventListener('click',function(){
+ goFullscreen();unlockAudio(false);setModeUi(true);});
+function mpEnsureCameraThen(fn){
+ goFullscreen();unlockAudio(true);
+ if(enabled||isTest){fn();return;}
+ mpPending=true;
+ mpStatus('Opening camera… allow camera + motion.');
+ enableGame(function(ok){mpPending=false;
+  if(ok){document.getElementById('startScreen').classList.remove('hidden');fn();}
+  else mpStatus('Camera is required for multiplayer. Allow camera, then try again.');});}
+function mpResetPeer(){
+ if(mpConn){try{mpConn.close();}catch(e){}mpConn=null;}
+ if(mpPeer){try{mpPeer.destroy();}catch(e){}mpPeer=null;}
+ mpOppJoined=false;mpMeReady=false;mpOppReady=false;
+ mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;}
+function mpWireConn(conn){
+ mpConn=conn;
+ conn.on('open',function(){
+  lastMpMsgAt=performance.now();
+  mpSend({t:'hello',name:mpMyName});
+  if(!mpIsHost)mpShowLobby();
+  mpLobbyUi();});
+ conn.on('data',function(d){lastMpMsgAt=performance.now();mpOnMessage(d);});
+ conn.on('close',function(){mpOnDisconnect();});
+ conn.on('error',function(){mpOnDisconnect();});}
+function mpCreateRoom(){
+ if(typeof Peer==='undefined'){
+  mpStatus('Multiplayer library could not load. Check internet and try again.');return;}
+ mpResetPeer();mpIsHost=true;mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
+ mpCode=mpGenCode();mpCreateTries++;
+ mpStatus('Creating room…');
+ var peer;
+ try{peer=new Peer('ar-strike-'+mpCode.toLowerCase());}
+ catch(e){mpStatus('Could not create room. Try again.');return;}
+ mpPeer=peer;
+ peer.on('open',function(){mpShowLobby();
+  mpStatus('Room ready — share code '+mpCode+' with your friend.');});
+ peer.on('connection',function(conn){
+  if(mpConn&&mpConn.open){try{conn.close();}catch(e){}return;}
+  mpWireConn(conn);});
+ peer.on('error',function(err){
+  var type=err&&err.type;
+  if(type==='unavailable-id'&&mpCreateTries<6){mpCreateRoom();return;}
+  if(type==='unavailable-id')
+   mpStatus('That code was taken. Tap CREATE ROOM again for a new code.');
+  else if(type==='network'||type==='server-error'||type==='socket-error')
+   mpStatus('Network problem reaching the matchmaking service. Check internet and retry.');
+  else mpStatus('Could not create room ('+(type||'error')+'). Try again.');});
+ peer.on('disconnected',function(){
+  if(mpPeer&&!mpPeer.destroyed){try{mpPeer.reconnect();}catch(e){}}});}
+function mpJoinRoom(){
+ if(typeof Peer==='undefined'){
+  mpStatus('Multiplayer library could not load. Check internet and try again.');return;}
+ var code=(document.getElementById('mpCode').value||'').trim().toUpperCase();
+ if(code.length!==4){mpStatus('Enter the 4-character room code first.');return;}
+ mpResetPeer();mpIsHost=false;mpCode=code;mpMyName=mpMyDisplayName();
+ mpWins=0;mpOppWins=0;
+ mpStatus('Joining room '+code+'…');
+ var peer;
+ try{peer=new Peer();}
+ catch(e){mpStatus('Could not join. Try again.');return;}
+ mpPeer=peer;
+ peer.on('open',function(){
+  var conn=peer.connect('ar-strike-'+code.toLowerCase(),{reliable:true});
+  mpWireConn(conn);});
+ peer.on('error',function(err){
+  var type=err&&err.type;
+  if(type==='peer-unavailable')
+   mpStatus('Room '+code+' not found. Check the code — your friend must create the room first.');
+  else if(type==='network'||type==='server-error'||type==='socket-error')
+   mpStatus('Network problem. Check internet and try again.');
+  else mpStatus('Could not join ('+(type||'error')+'). Try again.');});
+ peer.on('disconnected',function(){
+  if(mpPeer&&!mpPeer.destroyed){try{mpPeer.reconnect();}catch(e){}}});}
+document.getElementById('createRoomBtn').addEventListener('click',function(){
+ mpCreateTries=0;mpEnsureCameraThen(mpCreateRoom);});
+document.getElementById('joinRoomBtn').addEventListener('click',function(){
+ mpEnsureCameraThen(mpJoinRoom);});
+function mpShowLobby(){
+ stage.classList.add('pregame');
+ document.getElementById('startScreen').classList.add('hidden');
+ document.getElementById('overScreen').classList.add('hidden');
+ document.getElementById('lobbyScreen').classList.remove('hidden');
+ document.getElementById('roomCodeBig').textContent=mpCode;
+ document.getElementById('lobbyHint').textContent=mpIsHost?
+  'Share this code with your friend. Both players tap READY, then START MATCH.':
+  'Connected. Both players tap READY — the host starts the match.';
+ mpLobbyUi();layout();}
+function mpLobbyUi(){
+ document.getElementById('lobbyMe').textContent=mpMyName+(mpIsHost?' (HOST)':'');
+ var me=document.getElementById('lobbyMeSt');
+ me.textContent=mpMeReady?'✓ READY':'NOT READY';
+ me.className='st'+(mpMeReady?' ready':'');
+ document.getElementById('lobbyOpp').textContent=
+  mpOppJoined?(mpOppName||'OPPONENT'):'WAITING…';
+ var op=document.getElementById('lobbyOppSt');
+ op.textContent=!mpOppJoined?'NOT JOINED':(mpOppReady?'✓ READY':'NOT READY');
+ op.className='st'+(mpOppReady?' ready':'');
+ var rb=document.getElementById('readyBtn');
+ rb.textContent=mpMeReady?'✓ READY — TAP TO UNDO':'✓ READY';
+ var sb=document.getElementById('startMatchBtn');
+ var canStart=mpIsHost&&mpOppJoined&&mpMeReady&&mpOppReady;
+ sb.disabled=!canStart;sb.style.opacity=canStart?'1':'.45';
+ sb.style.display=mpIsHost?'':'none';}
+document.getElementById('readyBtn').addEventListener('click',function(){
+ unlockAudio(false);mpMeReady=!mpMeReady;
+ mpSend({t:'ready',ready:mpMeReady});mpLobbyUi();});
+document.getElementById('startMatchBtn').addEventListener('click',function(){
+ if(!mpIsHost||!mpOppJoined||!mpMeReady||!mpOppReady)return;
+ unlockAudio(false);mpSend({t:'start'});mpCountdown();});
+document.getElementById('leaveLobbyBtn').addEventListener('click',function(){mpLeave();});
+bindFlip(document.getElementById('flipBtnLobby'));
+function mpCountdown(){
+ document.getElementById('lobbyScreen').classList.add('hidden');
+ document.getElementById('overScreen').classList.add('hidden');
+ document.getElementById('startScreen').classList.add('hidden');
+ var cs=document.getElementById('countScreen'),num=document.getElementById('countNum');
+ cs.classList.remove('hidden');layout();
+ var n=3;num.textContent=n;try{tone(.15,'square',660,660,.25,0);}catch(e){}
+ var iv=setInterval(function(){n--;
+  if(n>0){num.textContent=n;try{tone(.15,'square',660,660,.25,0);}catch(e){}}
+  else if(n===0){num.textContent='GO!';
+   try{tone(.3,'square',990,990,.3,0);}catch(e){}}
+  else{clearInterval(iv);cs.classList.add('hidden');mpBeginMatch();}
+ },750);}
+function mpMakeOpponent(){
+ var T=ENEMY_TYPES[1];
+ return{x:0,y:-16,hp:MP_HP,maxHp:MP_HP,type:1,typeName:mpOppName||'OPPONENT',
+  bulk:1.1,camo:T.camo,camoDark:T.camoDark,camoLight:T.camoLight,vest:T.vest,
+  helmet:T.helmet,pack:T.pack,visor:'rgba(255,70,50,.95)',mask:T.mask,
+  hitAt:-99999,state:'alive',flash:0,fall:0,alpha:1,muzzle:0,phase:0,
+  shootIn:99,attackIn:0,lane:2,holdDist:16,strafeDir:1,strafeFlipIn:2,
+  strafe:0,lean:1,speed:0,walkPhase:0,stagger:0,fade:1,dustIn:1,
+  skin:'#c98d64',sx:0,baseY:0,h:0,dist:16,rel:0};}
+function mpBeginMatch(){
+ mode='mp';maxHp=MP_HP;hp=MP_HP;ammo=MAG_SIZE;reserve=600;
+ score=mpWins;kills=0;wave=1;killsThisWave=0;
+ particles=[];tracers=[];popups=[];lockTarget=null;lockLabel='';
+ px=0;py=0;steps=0;walked=0;spawnMark=0;walkAcc=0;
+ reloading=false;firing=false;walkHold=false;
+ lastHurtAt=-99999;hurtCooldownUntil=0;pitchOff=0;
+ dragOffset=(gyroHeading!==null)?norm180(-gyroHeading):0;heading=0;
+ aimX=W/2;aimY=H/2;reacquireAt=0;
+ oppEntity=mpMakeOpponent();enemies=[oppEntity];
+ oppBearing=0;oppDistT=16;lastMpMsgAt=performance.now();
+ mpInMatch=true;mpRematchMe=false;mpRematchOpp=false;
+ stage.classList.remove('pregame');
+ document.getElementById('lobbyScreen').classList.add('hidden');
+ document.getElementById('overScreen').classList.add('hidden');
+ document.getElementById('countScreen').classList.add('hidden');
+ document.getElementById('oppHud').hidden=false;
+ document.getElementById('oppName').textContent=mpOppName||'OPPONENT';
+ locked=true;playing=true;resize();layout();
+ startMusic();updateHUD();toast('FIGHT!');
+ walkBtn.style.display=isTest?'flex':'none';
+ setTimeout(function(){
+  if(playing&&mode==='mp'&&(!motionSeen||!gyroSeen))walkBtn.style.display='flex';
+ },2600);}
+function mpUpdate(dt,now){
+ /* crosshair stays center: the player aims by turning the phone */
+ aimX=W/2;aimY=H/2;lockTarget=null;
+ if(oppEntity){
+  var e=oppEntity;
+  e.flash=Math.max(0,e.flash-dt*7);e.muzzle=Math.max(0,e.muzzle-dt*9);
+  e.stagger=Math.max(0,(e.stagger||0)-dt*2.2);
+  /* opponent world spot: bearing/dist synced from their phone,
+     smoothed so network jitter never teleports the soldier */
+  var targetRel=oppBearing;
+  var curRel=e.rel||0;
+  var newRel=curRel+norm180(targetRel-curRel)*Math.min(1,dt*7);
+  var newDist=e.dist+(oppDistT-e.dist)*Math.min(1,dt*4);
+  var b=(heading+newRel)*DEG;
+  e.x=px+Math.sin(b)*newDist;e.y=py-Math.cos(b)*newDist;
+  e.walkPhase+=dt*(2.4+Math.abs(oppStrafeVel)*7);
+  project(e);
+ }
+ /* send my position ~12x/sec: turning strafes my soldier on the
+    opponent's screen, walking forward closes the distance */
+ if(now-lastMpSend>=80){lastMpSend=now;
+  mpSend({t:'pos',
+   strafe:clamp(norm180(heading)/42,-1,1),
+   dist:clamp(17-walked*.22,9.5,17),
+   hp:Math.max(0,Math.ceil(hp))});}
+ /* heartbeat: silence for 7s in a match = opponent gone */
+ if(mpInMatch&&!mpFake&&now-lastMpMsgAt>7000)mpOnDisconnect();}
+function mpShootHit(cx,cy,now){
+ mpSend({t:'shot'});
+ var e=oppEntity;if(!e||e.state==='dead')return;
+ project(e);
+ var b=hitbox(e);
+ if(cx>b.x&&cx<b.x+b.w&&cy>b.y&&cy<b.y+b.h&&Math.abs(e.rel)<48){
+  var headshot=cy<e.baseY-e.h*.80;
+  var dmg=headshot?60:25;
+  e.hp=Math.max(0,e.hp-dmg);e.flash=.8;e.hitAt=now;
+  e.stagger=Math.min(1,(e.stagger||0)+(headshot?.65:.32));
+  blood(cx,cy,headshot?26:15,1);sndHit();
+  hitmarkT=.22;hitmarker.className=e.hp<=0?'kill':'';
+  popups.push({x:cx,y:cy-34,txt:'-'+dmg+(headshot?' HEADSHOT':''),t:0,life:.75});
+  mpSend({t:'hit',dmg:dmg,head:headshot});
+  updateHUD();
+ }else{
+  particles.push({type:'dust',x:cx,y:cy,vx:rand(-30,30),vy:rand(-55,-18),
+   r:rand(5,10),life:rand(.35,.6),t:0});}}
+function mpTakeDamage(dmg){
+ if(!playing||mode!=='mp')return;
+ hp=Math.max(0,hp-dmg);lastHurtAt=performance.now();
+ dmgT=1;sndHurt();shake=Math.min(1,shake+.7);
+ if(navigator.vibrate){try{navigator.vibrate(40);}catch(e){}}
+ updateHUD();
+ if(hp<=0){mpSend({t:'dead'});mpEndMatch(false);}}
+function mpEndMatch(won,leftMsg){
+ if(!mpInMatch&&!playing)return;
+ mpInMatch=false;playing=false;firing=false;walkHold=false;stopMusic();
+ stage.classList.add('pregame');
+ document.getElementById('oppHud').hidden=true;
+ if(oppEntity&&won){oppEntity.hp=0;oppEntity.state='dead';}
+ if(won&&!leftMsg)mpWins++;else if(!won&&!leftMsg)mpOppWins++;
+ score=mpWins;
+ document.getElementById('overTitle').innerHTML=leftMsg?
+  'OPPONENT <span class="red">LEFT</span>':
+  (won?'🏆 <span class="red">VICTORY</span>':'<span class="red">TAGGED OUT</span>');
+ document.getElementById('finalScore').textContent=
+  mpMyName+' '+mpWins+' — '+mpOppWins+' '+(mpOppName||'OPPONENT');
+ document.getElementById('finalStats').textContent=leftMsg||
+  (won?'You tagged out '+(mpOppName||'your opponent')+'.':
+        (mpOppName||'Opponent')+' tagged you out.');
+ var rb=document.getElementById('restartBtn');
+ rb.textContent='↻ PLAY AGAIN';rb.style.display=leftMsg?'none':'';
+ document.getElementById('leaveBtn').style.display='';
+ document.getElementById('overScreen').classList.remove('hidden');
+ updateHUD();}
+function mpRematch(){
+ if(mpFake){mpCountdown();return;}
+ mpRematchMe=true;
+ document.getElementById('finalStats').textContent=
+  'Rematch requested — waiting for '+(mpOppName||'opponent')+'…';
+ mpSend({t:'rematch'});
+ mpMaybeRematch();}
+function mpMaybeRematch(){
+ if(mpRematchMe&&mpRematchOpp){
+  mpRematchMe=false;mpRematchOpp=false;
+  mpMeReady=true;mpOppReady=true;
+  if(mpIsHost){mpSend({t:'start'});mpCountdown();}
+  /* guest waits for host 'start' */}}
+function mpOnDisconnect(){
+ if(mpFake)return;
+ var wasInMatch=mpInMatch||playing&&mode==='mp';
+ var wasLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
+ mpOppJoined=false;mpOppReady=false;mpRematchOpp=false;
+ if(wasInMatch){mpEndMatch(true,'Your opponent disconnected. You win by forfeit.');}
+ else if(wasLobby){
+  mpStatus('Opponent disconnected. Share code '+mpCode+' again or LEAVE.');
+  mpLobbyUi();}
+ mpConn=null;}
+function mpLeave(){
+ mpResetPeer();mpFake=false;mode='solo';maxHp=100;mpInMatch=false;
+ playing=false;firing=false;walkHold=false;stopMusic();
+ document.getElementById('oppHud').hidden=true;
+ document.getElementById('lobbyScreen').classList.add('hidden');
+ document.getElementById('overScreen').classList.add('hidden');
+ document.getElementById('countScreen').classList.add('hidden');
+ stage.classList.add('pregame');
+ document.getElementById('startScreen').classList.remove('hidden');
+ setModeUi(true);mpStatus('Left the room. Create or join a room to play again.');
+ updateHUD();layout();}
+function mpOnMessage(d){
+ if(!d||typeof d!=='object')return;
+ if(d.t==='hello'){
+  var firstHello=!mpOppJoined;
+  mpOppName=String(d.name||'OPPONENT').slice(0,12).toUpperCase();
+  mpOppJoined=true;
+  if(firstHello){ /* reply once only: hello must never ping-pong */
+   mpSend({t:'hello',name:mpMyName});
+   mpSend({t:'ready',ready:mpMeReady});
+   mpStatus(mpOppName+' joined the room.');}
+  mpLobbyUi();
+ }else if(d.t==='ready'){
+  mpOppReady=!!d.ready;mpOppJoined=true;mpLobbyUi();
+ }else if(d.t==='start'){
+  if(!mpIsHost)mpCountdown();
+ }else if(d.t==='pos'){
+  var newBearing=clamp((+d.strafe||0),-1,1)*30;
+  oppStrafeVel=(newBearing-oppBearing)*2;
+  oppBearing=newBearing;
+  oppDistT=clamp(+d.dist||16,8,20);
+  if(oppEntity&&typeof d.hp==='number'&&mpInMatch){
+   /* opponent's own HP report is authoritative for their bar,
+      but never resurrect after we saw them die */
+   if(oppEntity.state!=='dead')oppEntity.hp=clamp(d.hp,0,MP_HP);
+   updateHUD();}
+ }else if(d.t==='shot'){
+  if(oppEntity&&mpInMatch){oppEntity.muzzle=1;sndEnemyShot(oppEntity.dist);
+   tracers.push({x1:oppEntity.sx,y1:oppEntity.baseY-oppEntity.h*.62,
+    x2:W/2+rand(-70,70),y2:H/2+rand(-40,55),t:0,life:.07});}
+ }else if(d.t==='hit'){
+  mpTakeDamage(clamp(+d.dmg||0,0,100));
+ }else if(d.t==='dead'){
+  if(mpInMatch)mpEndMatch(true);
+ }else if(d.t==='rematch'){
+  mpRematchOpp=true;
+  if(mpRematchMe)mpMaybeRematch();
+  else if(!playing&&mode==='mp')
+   document.getElementById('finalStats').textContent=
+    (mpOppName||'Opponent')+' wants a rematch — tap PLAY AGAIN.';
+ }}
+/* lobby heartbeat check (match heartbeat lives in mpUpdate) */
+setInterval(function(){
+ if(mpFake||!mpConn)return;
+ var inLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
+ if(inLobby&&mpOppJoined&&performance.now()-lastMpMsgAt>9000)mpOnDisconnect();
+ if(inLobby&&mpOppJoined)mpSend({t:'ready',ready:mpMeReady});
+},3000);
 
 /* test hooks (audit only, ?test=1): simulated iOS portrait stream.
    720x1280 buffer, world-up toward the LEFT edge (phone held landscape,
@@ -2310,7 +2775,18 @@ if(isTest){
    enemies:enemies.map(function(e){
     return{rel:Math.round(e.rel),dist:+e.dist.toFixed(1),hold:+(e.holdDist||0).toFixed(1),hp:e.hp,maxHp:e.maxHp,type:e.typeName,state:e.state};}),
    lock:lockTarget?{rel:Math.round(lockTarget.rel),dist:+lockTarget.dist.toFixed(1),hp:lockTarget.hp}:null,
-   aim:[Math.round(aimX),Math.round(aimY)],lanes:laneScores.map(function(v){return +v.toFixed(2);})};}};
+   aim:[Math.round(aimX),Math.round(aimY)],lanes:laneScores.map(function(v){return +v.toFixed(2);})};},
+  mpState:function(){return{mode:mode,hp:hp,maxHp:maxHp,playing:playing,
+   oppHp:oppEntity?oppEntity.hp:null,oppRel:oppEntity?Math.round(oppEntity.rel):null,
+   oppDist:oppEntity?+oppEntity.dist.toFixed(1):null,mpInMatch:mpInMatch,
+   wins:mpWins,oppWins:mpOppWins,code:mpCode,isHost:mpIsHost,
+   meReady:mpMeReady,oppReady:mpOppReady,oppJoined:mpOppJoined,
+   peerLib:typeof Peer!=='undefined'};},
+  mpFakeMatch:function(){mpFake=true;mpIsHost=true;mpCode='TEST';
+   mpMyName='PLAYER 1';mpOppName='PLAYER 2';mpOppJoined=true;
+   mpMeReady=true;mpOppReady=true;mpBeginMatch();return true;},
+  mpMessage:function(d){mpOnMessage(d);},
+  mpShoot:function(){if(playing)shoot(performance.now());}};
 }
 })();
 
