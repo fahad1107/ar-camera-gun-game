@@ -175,6 +175,43 @@
   #hitmarker.mpBig span:nth-child(3),#hitmarker.mpBig span:nth-child(4){height:4px;width:17px}
   #hitmarker.mpBig.head{width:72px;height:72px}
   .lobbyCard.ready{border-color:rgba(55,224,139,.9);background:rgba(20,90,50,.35)}
+  .lobbyCard.empty{opacity:.45;border-style:dashed}
+  .lobbyCard.you{box-shadow:inset 0 0 0 2px rgba(255,214,10,.65)}
+  /* free-for-all target selector chips (3-4 players) */
+  #targetChips{position:absolute;top:calc(66px + var(--sa-t,0px));left:50%;
+    transform:translateX(-50%);z-index:11;display:flex;gap:7px;flex-wrap:wrap;
+    justify-content:center;max-width:min(640px,92vw)}
+  #targetChips[hidden]{display:none}
+  .targetChip{min-height:40px;padding:6px 16px;border-radius:21px;
+    border:2px solid rgba(255,255,255,.45);background:rgba(0,0,0,.58);
+    color:#fff;font-family:Oswald,sans-serif;font-size:15px;font-weight:700;
+    letter-spacing:1.4px;text-shadow:0 1px 4px #000;touch-action:none;
+    backdrop-filter:blur(1px)}
+  .targetChip small{font-size:11px;opacity:.85;letter-spacing:.6px}
+  .targetChip.sel{background:linear-gradient(180deg,#ff5a3c,#c81e0e);
+    border-color:#fff;box-shadow:0 0 14px rgba(255,60,40,.65)}
+  .targetChip:active{transform:scale(.94)}
+  #spectateBanner{position:absolute;top:calc(21% + var(--sa-t,0px));left:50%;
+    transform:translateX(-50%);z-index:11;pointer-events:none;text-align:center;
+    max-width:min(600px,90vw);padding:14px 28px;border-radius:20px;
+    background:rgba(90,0,0,.66);border:2px solid #ff453a;color:#fff;
+    font-family:Oswald,sans-serif;font-size:30px;font-weight:700;letter-spacing:3px;
+    text-shadow:0 2px 8px #000}
+  #spectateBanner[hidden]{display:none}
+  #spectateBanner small{display:block;margin-top:3px;font-family:Rajdhani,sans-serif;
+    font-size:15px;font-weight:700;letter-spacing:1px;color:#ffe2ae}
+  #standings{width:min(540px,92vw);display:flex;flex-direction:column;gap:5px}
+  #standings[hidden]{display:none}
+  .standRow{display:flex;align-items:center;gap:10px;padding:7px 16px;
+    border-radius:13px;background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.22);font-size:16px;font-weight:700;
+    letter-spacing:.8px;text-align:left}
+  .standRow.winner{border-color:rgba(55,224,139,.9);background:rgba(20,90,50,.38)}
+  .standRow.you{box-shadow:inset 0 0 0 2px rgba(255,214,10,.6)}
+  .standRow .rk{font-family:Oswald,sans-serif;font-size:19px;min-width:34px}
+  .standRow .nm{flex:1;font-family:Oswald,sans-serif;letter-spacing:1.6px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .standRow .dt{font-size:13.5px;color:rgba(255,255,255,.85);white-space:nowrap}
 
   /* ===== FIRE BUTTONS (semi-transparent, both sides) ===== */
   .fireBtn{
@@ -270,7 +307,8 @@
   #stage.pregame #reloadBarWrap,#stage.pregame #muzzleBloom,
   #stage.pregame #oppHud,#stage.pregame #mpScanHint,
   #stage.pregame #mpDetectHud,#stage.pregame #oppDirHud,
-  #stage.pregame #lockOppBtn,#stage.pregame #lowHpWarn{display:none!important}
+  #stage.pregame #lockOppBtn,#stage.pregame #lowHpWarn,
+  #stage.pregame #targetChips,#stage.pregame #spectateBanner{display:none!important}
   #desktopGate{background:#070b09}
 
   /* stage is always logical landscape: size overlay type by stage height */
@@ -335,7 +373,10 @@
     .mpBtn{min-height:38px;font-size:15px;padding:6px 22px}
     #mpStatus{font-size:12px;min-height:15px}
     #roomCodeBig{font-size:44px}
-    .lobbyCard{padding:8px 16px;min-width:160px}
+    .lobbyCard{padding:7px 13px;min-width:138px}
+    .lobbyPlayers{gap:8px}
+    .standRow{padding:5px 12px;font-size:14px}
+    #spectateBanner{font-size:22px;padding:10px 20px}
     #countNum{font-size:84px}
   }
 </style>
@@ -495,6 +536,8 @@
   <div id="oppDirHud" hidden>LOCK OPPONENT TO TRACK ONLY THEM</div>
   <div id="lowHpWarn" hidden>⚠ LOW HP</div>
   <button id="lockOppBtn" type="button" hidden>🎯 LOCK OPPONENT</button>
+  <div id="targetChips" hidden aria-label="Choose who your hits apply to"></div>
+  <div id="spectateBanner" hidden>TAGGED OUT<small>Spectating — waiting for the winner…</small></div>
 
   <div id="topBtns">
     <button class="miniBtn" id="flipBtn" type="button" aria-label="Flip view" title="Flip view">⇅</button>
@@ -528,7 +571,7 @@
         <input class="mpInput" id="mpCode" type="text" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
         <button class="mpBtn" id="joinRoomBtn" type="button">JOIN ROOM</button>
       </div>
-      <p id="mpStatus">Create a room and share the code, or join with a friend's code.</p>
+      <p id="mpStatus">2–4 players free-for-all: create a room and share the code, or join with a friend's code.</p>
       <p class="mpDetectStatus" id="mpDetectStatus"></p>
       <button class="mpBtn green" id="mpRetryBtn" type="button" hidden>↻ RETRY</button>
     </div>
@@ -540,13 +583,8 @@
   <div class="overlay hidden" id="lobbyScreen">
     <h1>ROOM <span class="red">CODE</span></h1>
     <p id="roomCodeBig">----</p>
-    <p class="sub" id="lobbyHint">Share this code with your friend. Both players tap READY.</p>
-    <div class="lobbyPlayers">
-      <div class="lobbyCard"><div class="nm" id="lobbyMe">PLAYER 1</div>
-        <div class="st" id="lobbyMeSt">NOT READY</div></div>
-      <div class="lobbyCard"><div class="nm" id="lobbyOpp">WAITING…</div>
-        <div class="st" id="lobbyOppSt">NOT JOINED</div></div>
-    </div>
+    <p class="sub" id="lobbyHint">Share this code — 2 to 4 players free-for-all. Everyone taps READY, then the host starts.</p>
+    <div class="lobbyPlayers" id="lobbyPlayers"></div>
     <div class="startBtns">
       <button class="bigBtn soundBtn" id="readyBtn" type="button">✓ READY</button>
       <button class="bigBtn" id="startMatchBtn" type="button" disabled style="opacity:.45">▶ START MATCH</button>
@@ -560,12 +598,13 @@
 
   <div class="overlay hidden" id="countScreen" style="background:rgba(0,0,0,.35);z-index:30">
     <div id="countNum">3</div>
-    <p class="sub">Point at your opponent and tap LOCK OPPONENT — only they will count, other people will not. Then move your phone to aim, crosshair red, hold FIRE.</p>
+    <p class="sub">Free-for-all: tap a name chip to choose your target, point at them and tap LOCK OPPONENT — only they will count. Move your phone to aim, crosshair red, hold FIRE. Last player standing wins!</p>
   </div>
 
   <div class="overlay hidden" id="overScreen">
     <h1 id="overTitle">YOU <span class="red">DIED</span></h1>
     <div id="finalScore">SCORE 0</div>
+    <div id="standings" hidden></div>
     <p class="sub" id="finalStats"></p>
     <div class="startBtns">
       <button class="bigBtn" id="restartBtn" type="button">↻ PLAY AGAIN</button>
@@ -1530,6 +1569,7 @@ function updateAutoAim(dt,now){
 
 /* ---------- shooting ---------- */
 function shoot(now){
+ if(mode==='mp'&&mpInMatch&&!mpAmAlive())return; /* tagged out: spectate */
  if(ammo<=0){sndEmpty();startReload();return;}
  ammo--;lastShot=now;ensureAudioRunning();try{sndShot();}catch(e){}
  if(navigator.vibrate&&now-lastVibrateAt>190){lastVibrateAt=now;
@@ -2497,6 +2537,11 @@ setStartLabel();
    overlay. Video never leaves the phone. Solo mode is untouched
    and never loads the detection model.
    ================================================================ */
+/* FREE-FOR-ALL (2-4 players): the HOST is the hub. Guests connect
+   only to the host (same room code); the host relays/authoritatively
+   applies every hit and broadcasts the full player state (HP, score,
+   kills, alive/eliminated, wins). With 2 players this behaves exactly
+   like the old duel: no target chips, elimination ends the match. */
 var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
  mpMyName='PLAYER 1',mpOppName='',mpMeReady=false,mpOppReady=false,
  mpOppJoined=false,mpInMatch=false,mpWins=0,mpOppWins=0,
@@ -2504,6 +2549,9 @@ var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
  oppEntity=null,
  lastMpSend=0,lastMpMsgAt=0,mpFake=false,
  mpMatchStartedAt=0,personEverDetected=false;
+var MP_MAX=4;
+var mpPlayers=[],mpMyId=null,mpConns={},mpClientToken='',
+ mpSelectedTargetId=null,mpMatchEnded=false,mpChipsKey='';
 var MP_HP=500;
 /* ICE — ROOT CAUSE of "room code ke baad connect nahi ho raha":
    the old TURN host openrelay.metered.ca is DEAD (its DNS now points
@@ -2592,32 +2640,154 @@ function mpPeerErrorText(type,isHost){
  if(type==='webrtc')return 'Connection blocked by this network/browser. Try Wi-Fi on both phones, then RETRY.';
  if(type==='unavailable-id')return 'That room code was taken. Tap RETRY for a new code.';
  return (isHost?'Could not create room':'Could not join')+' ('+(type||'error')+'). Tap RETRY.';}
-function mpWatchIce(conn,onFail){
+function mpWatchIce(conn,onFail,isLive){
  try{
   var pc=conn&&conn.peerConnection;if(!pc)return;
   pc.addEventListener('iceconnectionstatechange',function(){
-   if(mpConn!==conn)return; /* stale attempt: never touch the live one */
+   if(isLive?!isLive():(mpConn!==conn))return; /* stale attempt */
    var st=pc.iceConnectionState;
    if(st==='checking'&&mpConnecting)
-    mpStatus('Step 3/3: room found ✓ — connecting to your friend'+
-     (mpIsHost?'':' (try '+mpJoinAttempt+'/3)')+'… keep both phones on this screen.');
+    mpStatus('Step 3/3: room found \u2713 \u2014 connecting'+
+     (mpIsHost?'':' (try '+mpJoinAttempt+'/3)')+'\u2026 keep both phones on this screen.');
    else if((st==='connected'||st==='completed')&&mpConnecting)
-    mpStatus('Connected ✓ Opening room…');
+    mpStatus('Connected \u2713 Opening room\u2026');
    else if(st==='disconnected'&&mpConnecting)
-    mpStatus('Connection wobbling… still trying, keep both phones on this screen.');
+    mpStatus('Connection wobbling\u2026 still trying, keep this screen open.');
    else if(st==='failed'&&mpConnecting&&onFail)onFail();
   });
  }catch(e){}}
 function mpStatus(t){var el=document.getElementById('mpStatus');
  if(el)el.textContent=t;
  var ls=document.getElementById('lobbyStatus');if(ls)ls.textContent=t;}
-function mpSend(obj){if(mpConn&&mpConn.open){try{mpConn.send(obj);}catch(e){}}}
+function mpSend(obj){ /* guest -> host; host -> broadcast to all guests */
+ if(mpIsHost){mpBroadcast(obj,null);return;}
+ if(mpConn&&mpConn.open){try{mpConn.send(obj);}catch(e){}}}
+function mpSendTo(id,obj){var c=mpConns[id];
+ if(c&&c.open){try{c.send(obj);}catch(e){}}}
+function mpBroadcast(obj,exceptId){
+ for(var id in mpConns){if(id!==exceptId)mpSendTo(id,obj);}}
 function mpGenCode(){var chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789',c='';
  for(var i=0;i<4;i++)c+=chars[Math.floor(Math.random()*chars.length)];
  return c;}
 function mpMyDisplayName(){
  var v=(document.getElementById('mpName').value||'').trim().toUpperCase();
  return v||(mpIsHost?'PLAYER 1':'PLAYER 2');}
+function mpNewPlayer(id,name,isHost){
+ return{id:id,name:name,isHost:!!isHost,ready:false,hp:MP_HP,score:0,
+  kills:0,alive:true,wins:0,left:false,rematch:false,token:'',lastMsgAt:0};}
+function mpMe(){for(var i=0;i<mpPlayers.length;i++)
+ if(mpPlayers[i].id===mpMyId)return mpPlayers[i];return null;}
+function mpPlayerById(id){for(var i=0;i<mpPlayers.length;i++)
+ if(mpPlayers[i].id===id)return mpPlayers[i];return null;}
+function mpAlivePlayers(){return mpPlayers.filter(function(pl){return pl.alive&&!pl.left;});}
+function mpAliveOpponents(){return mpPlayers.filter(function(pl){
+ return pl.id!==mpMyId&&pl.alive&&!pl.left;});}
+function mpAmAlive(){var me=mpMe();return !me||(me.alive&&!me.left);}
+function mpSelectedTarget(){var t=mpPlayerById(mpSelectedTargetId);
+ return(t&&t.id!==mpMyId&&t.alive&&!t.left)?t:null;}
+function mpSerializePlayers(){return mpPlayers.map(function(pl){
+ return{id:pl.id,name:pl.name,isHost:pl.isHost,ready:pl.ready,hp:pl.hp,
+  score:pl.score,kills:pl.kills,alive:pl.alive,wins:pl.wins,left:pl.left,
+  rematch:pl.rematch};});}
+function mpBroadcastState(){if(mpIsHost)
+ mpBroadcast({t:'state',players:mpSerializePlayers(),inMatch:mpInMatch},null);}
+function mpSyncLegacy(){
+ /* oppEntity/mpOppName always mirror the SELECTED target so the HUD
+    bar, brackets and lock label show who your hits apply to */
+ var t=mpSelectedTarget()||mpAliveOpponents()[0]||null;
+ if(t){mpOppName=t.name;
+  if(!oppEntity)oppEntity={hp:t.hp,state:'alive'};
+  oppEntity.hp=t.hp;oppEntity.state=t.alive?'alive':'dead';
+  var on=document.getElementById('oppName');
+  if(on)on.textContent=t.name;}
+ var me=mpMe();
+ if(me){mpMeReady=me.ready;mpRematchMe=me.rematch;mpWins=me.wins;
+  if(mpInMatch||mpCounting){hp=me.hp;score=me.score;kills=me.kills;}}
+ mpOppJoined=mpPlayers.length>=2;
+ mpOppReady=mpPlayers.length>=2&&mpPlayers.every(function(pl){return pl.ready;});
+ updateHUD();}
+function mpEnsureSelected(){
+ var cur=mpSelectedTarget();
+ if(cur){mpSyncLegacy();return cur;}
+ var opps=mpAliveOpponents();
+ var next=opps.length?opps[0]:null;
+ var changed=!!next&&next.id!==mpSelectedTargetId;
+ mpSelectedTargetId=next?next.id:null;
+ if(changed&&mpInMatch&&mpAmAlive()){
+  /* auto-switch after elimination: the old lock was on someone else,
+     so the new target must be locked before hits count on them */
+  oppSignature=null;oppVerified=false;personBox=null;personSmooth=null;
+  toast('TARGET: '+next.name+' \u2014 LOCK THEM');
+  updateLockBtn();}
+ mpSyncLegacy();mpRenderTargetChips();
+ return next;}
+function mpSelectTarget(id,manual){
+ var t=mpPlayerById(id);
+ if(!t||t.id===mpMyId||!t.alive||t.left)return;
+ if(mpSelectedTargetId!==id){
+  mpSelectedTargetId=id;
+  if(manual&&mpInMatch){
+   oppSignature=null;oppVerified=false;personBox=null;personSmooth=null;
+   toast('TARGET: '+t.name+' \u2014 LOCK THEM');updateLockBtn();}}
+ mpSyncLegacy();mpRenderTargetChips();}
+function mpRenderTargetChips(){
+ var wrap=document.getElementById('targetChips');if(!wrap)return;
+ var opps=mpAliveOpponents();
+ var show=playing&&mode==='mp'&&mpInMatch&&mpAmAlive()&&opps.length>=2;
+ if(!show){wrap.hidden=true;mpChipsKey='';return;}
+ var key=opps.map(function(pl){return pl.id+':'+pl.hp;}).join('|')+
+  '#'+mpSelectedTargetId;
+ wrap.hidden=false;
+ if(key===mpChipsKey)return;mpChipsKey=key;
+ wrap.innerHTML='';
+ var lbl=document.createElement('span');
+ lbl.textContent='TARGET:';lbl.style.cssText='align-self:center;font-family:Oswald,sans-serif;font-weight:700;letter-spacing:2px;font-size:13px;text-shadow:0 1px 4px #000';
+ wrap.appendChild(lbl);
+ opps.forEach(function(pl){
+  var b=document.createElement('button');b.type='button';
+  b.className='targetChip'+(pl.id===mpSelectedTargetId?' sel':'');
+  b.textContent=pl.name+' ';
+  var sm=document.createElement('small');
+  sm.textContent='HP '+Math.max(0,Math.ceil(pl.hp));
+  b.appendChild(sm);
+  b.setAttribute('aria-pressed',pl.id===mpSelectedTargetId?'true':'false');
+  b.addEventListener('click',function(){
+   unlockAudio(false);mpSelectTarget(pl.id,true);});
+  wrap.appendChild(b);});}
+function mpUpdateSpectate(){
+ var el=document.getElementById('spectateBanner');if(!el)return;
+ var show=playing&&mode==='mp'&&mpInMatch&&!mpAmAlive()&&
+  mpAlivePlayers().length>1;
+ el.hidden=!show;
+ if(show){var n=mpAlivePlayers().length;
+  el.innerHTML='TAGGED OUT<small>Spectating \u2014 '+n+
+   ' players left. Last one standing wins\u2026</small>';}}
+function mpApplyPlayers(list){
+ if(!Array.isArray(list))return;
+ var old={};mpPlayers.forEach(function(pl){old[pl.id]=pl;});
+ mpPlayers=list.slice(0,MP_MAX).map(function(d){
+  var pl=mpNewPlayer(String(d.id),
+   String(d.name||'PLAYER').replace(/[<>&"']/g,'').slice(0,14),!!d.isHost);
+  pl.ready=!!d.ready;pl.wins=+d.wins||0;pl.left=!!d.left;
+  pl.rematch=!!d.rematch;
+  var o=old[pl.id];
+  if(mpInMatch&&o){ /* HP only drops, score/kills only rise mid-match:
+       a state sent before our predicted hit landed cannot undo it */
+   pl.hp=Math.min(o.hp,clamp(+d.hp||0,0,MP_HP));
+   pl.score=Math.max(o.score,+d.score||0);
+   pl.kills=Math.max(o.kills,+d.kills||0);
+   pl.alive=o.alive&&!!d.alive;
+  }else{
+   pl.hp=clamp(d.hp==null?MP_HP:+d.hp,0,MP_HP);
+   pl.score=+d.score||0;pl.kills=+d.kills||0;pl.alive=d.alive!==false;}
+  if(o){pl.token=o.token;pl.lastMsgAt=o.lastMsgAt;}
+  return pl;});
+ mpEnsureSelected();mpUpdateSpectate();
+ if(!document.getElementById('lobbyScreen').classList.contains('hidden'))
+  mpLobbyUi();
+ if(!playing&&mode==='mp'&&
+    !document.getElementById('overScreen').classList.contains('hidden'))
+  mpUpdateRematchUi();}
 function setModeUi(mp){
  /* mode flips NOW, not at match start: lobby/countdown/game-over are
     multiplayer too, so no solo soldier can leak onto those screens */
@@ -2630,9 +2800,9 @@ function setModeUi(mp){
  startBtn.style.display=mp?'none':'';
  var sf=document.getElementById('startSafety');
  if(sf)sf.textContent=mp?
-  '⚠ Safe open area only. Tap LOCK OPPONENT on your opponent — only they count. Detection runs on your phone; video is never uploaded.':
+  '⚠ Safe open area only. 2–4 players free-for-all: pick a target chip, tap LOCK OPPONENT on them — only they count. Detection runs on your phone; video is never uploaded.':
   '⚠ Safe open area only — never aim at real people.';
- if(!mp)mpStatus('Create a room and share the code, or join with a friend\'s code.');
+ if(!mp)mpStatus('2–4 players free-for-all: create a room and share the code, or join with a friend\'s code.');
  else ensurePersonDetection(); /* lazy: only multiplayer loads the model */
  layout();}
 document.getElementById('modeSoloBtn').addEventListener('click',function(){
@@ -2651,37 +2821,124 @@ function mpResetPeer(){
  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
  mpSetConnecting(false);
  if(mpConn){try{mpConn.close();}catch(e){}mpConn=null;}
+ for(var id in mpConns){try{mpConns[id].close();}catch(e){}}
+ mpConns={};
  if(mpPeer){try{mpPeer.destroy();}catch(e){}mpPeer=null;}
+ mpPlayers=[];mpMyId=null;mpSelectedTargetId=null;mpChipsKey='';
  mpOppJoined=false;mpMeReady=false;mpOppReady=false;
- mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;
+ mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;mpMatchEnded=false;
  oppSignature=null;oppVerified=false;allPeople=[];lastCandidates=[];
- lastOppBox=null;personBox=null;personSmooth=null;}
-function mpWireConn(conn){
- /* Replace any stale half-open connection. CRITICAL: every handler
-    below ignores events from a connection that is no longer the
-    live mpConn — a guest auto-retry creates a fresh peer, and the
-    OLD connection's late close/error used to null the NEW one,
-    stranding the lobby on WAITING forever. */
+ lastOppBox=null;personBox=null;personSmooth=null;
+ var tc=document.getElementById('targetChips');if(tc)tc.hidden=true;
+ var sb=document.getElementById('spectateBanner');if(sb)sb.hidden=true;}
+function mpWireGuestConn(conn){
+ /* Guest side: one connection, to the host hub. Handlers ignore any
+    stale connection (auto-retry creates a fresh peer; the OLD conn's
+    late close must never null the NEW one). */
  if(mpConn&&mpConn!==conn){try{mpConn.close();}catch(e){}}
  mpConn=conn;
  conn.on('open',function(){
   if(mpConn!==conn)return;
   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
   mpSetConnecting(false);
-  mpStatus('Connected ✓ Both players tap READY.');
+  mpStatus('Connected \u2713 Joining room '+mpCode+'\u2026');
   lastMpMsgAt=performance.now();
-  mpSend({t:'hello',name:mpMyName});
-  if(!mpIsHost)mpShowLobby();
-  mpLobbyUi();});
+  mpSend({t:'hello',name:mpMyName,token:mpClientToken});
+  mpShowLobby();mpLobbyUi();});
  conn.on('data',function(d){
   if(mpConn!==conn)return;
-  lastMpMsgAt=performance.now();mpOnMessage(d);});
- conn.on('close',function(){if(mpConn===conn)mpOnDisconnect();});
- conn.on('error',function(){if(mpConn===conn)mpOnDisconnect();});}
+  lastMpMsgAt=performance.now();mpOnMessage(d,null);});
+ conn.on('close',function(){if(mpConn===conn)mpHostGone();});
+ conn.on('error',function(){if(mpConn===conn)mpHostGone();});}
+function mpWireHostConn(conn){
+ /* Host side: up to 3 guest connections. The player id is assigned
+    when their hello arrives (deduped by client token, so a guest
+    auto-retry replaces its old connection instead of taking 2 slots). */
+ var myId=null;
+ conn.on('open',function(){
+  mpStatus('A player is connecting\u2026');});
+ conn.on('data',function(d){
+  if(d&&d.t==='hello'){
+   myId=mpHostAcceptGuest(conn,d);
+   if(myId)lastMpMsgAt=performance.now();
+   return;}
+  if(!myId||mpConns[myId]!==conn)return; /* stale/replaced conn */
+  var pl=mpPlayerById(myId);
+  if(pl)pl.lastMsgAt=performance.now();
+  lastMpMsgAt=performance.now();
+  mpOnMessage(d,myId);});
+ function gone(){
+  if(myId&&mpConns[myId]===conn)mpGuestGone(myId);}
+ conn.on('close',gone);
+ conn.on('error',gone);
+ mpWatchIce(conn,null,function(){return !myId||mpConns[myId]===conn;});}
+function mpHostAcceptGuest(conn,d){
+ var token=String(d.token||''),name=String(d.name||'PLAYER')
+  .replace(/[<>&"']/g,'').slice(0,14).toUpperCase()||'PLAYER';
+ var existing=null;
+ mpPlayers.forEach(function(pl){
+  if(token&&pl.token===token&&!pl.isHost)existing=pl;});
+ if(existing){ /* retry/reconnect of a known guest: swap the conn */
+  var old=mpConns[existing.id];
+  if(old&&old!==conn){try{old.close();}catch(e){}}
+  mpConns[existing.id]=conn;existing.name=name;existing.left=false;
+  existing.lastMsgAt=performance.now();
+  mpSendTo(existing.id,{t:'welcome',id:existing.id,
+   players:mpSerializePlayers(),inMatch:mpInMatch});
+  mpBroadcastState();mpLobbyUi();return existing.id;}
+ if(mpInMatch||mpCounting){
+  try{conn.send({t:'reject',reason:'That match already started. Wait for it to finish, then join with the same code.'});}catch(e){}
+  setTimeout(function(){try{conn.close();}catch(e){}},400);return null;}
+ if(mpPlayers.length>=MP_MAX){
+  try{conn.send({t:'reject',reason:'Room '+mpCode+' is full (4 players). Ask the host for a new room.'});}catch(e){}
+  setTimeout(function(){try{conn.close();}catch(e){}},400);return null;}
+ /* unique display name */
+ var base=name,n=2;
+ while(mpPlayers.some(function(pl){return pl.name===name;}))
+  name=(base+' '+(n++)).slice(0,14);
+ var id='p'+mpPlayers.length;
+ while(mpPlayerById(id))id='p'+Math.floor(Math.random()*100000);
+ var pl=mpNewPlayer(id,name,false);
+ pl.token=token;pl.lastMsgAt=performance.now();
+ mpPlayers.push(pl);mpConns[id]=conn;
+ mpStatus(name+' joined \u2014 '+mpPlayers.length+'/4 players. Everyone tap READY.');
+ mpSendTo(id,{t:'welcome',id:id,players:mpSerializePlayers(),
+  inMatch:mpInMatch});
+ mpBroadcastState();mpSyncLegacy();mpLobbyUi();
+ return id;}
+function mpGuestGone(id){
+ var pl=mpPlayerById(id);if(!pl)return;
+ delete mpConns[id];
+ if(mpInMatch||mpCounting){
+  /* mid-match disconnect = eliminated; the rest fight on */
+  pl.left=true;pl.alive=false;pl.hp=0;
+  toast(pl.name+' LEFT \u2014 ELIMINATED');
+  mpBroadcastState();mpEnsureSelected();mpUpdateSpectate();
+  mpHostCheckEnd();
+ }else{
+  mpPlayers=mpPlayers.filter(function(x){return x.id!==id;});
+  mpStatus(pl.name+' left the room \u2014 '+mpPlayers.length+'/4 players.');
+  mpBroadcastState();mpSyncLegacy();mpLobbyUi();
+  if(!playing)mpMaybeRematch();}}
+function mpHostGone(){
+ if(mpFake||mpIsHost)return;
+ var wasInMatch=mpInMatch||(playing&&mode==='mp');
+ mpConn=null;
+ if(wasInMatch){mpEndMatch(null,'The host disconnected, so the match ended.');}
+ else{
+  mpResetPeer();
+  document.getElementById('lobbyScreen').classList.add('hidden');
+  document.getElementById('overScreen').classList.add('hidden');
+  stage.classList.add('pregame');
+  document.getElementById('startScreen').classList.remove('hidden');
+  setModeUi(true);
+  mpStatus('Host disconnected. Create a room or join another code.');
+  layout();}}
 function mpCreateRoom(){
  if(typeof Peer==='undefined'){
   mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','create');return;}
  mpResetPeer();mpIsHost=true;mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
+ mpMyId='p0';mpPlayers=[mpNewPlayer('p0',mpMyName,true)];
  mpCode=mpGenCode();mpCreateTries++;
  mpSetConnecting(true);
  mpStatus('Step 1/2: connecting to server…');
@@ -2700,15 +2957,13 @@ function mpCreateRoom(){
   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
   mpSetConnecting(false);
   mpShowLobby();
-  mpStatus('Step 2/2: room ready ✓ — share code '+mpCode+' with your friend. Keep this screen open.');});
+  mpStatus('Step 2/2: room ready ✓ — share code '+mpCode+' with up to 3 friends (2–4 players). Keep this screen open.');});
  peer.on('connection',function(conn){
   if(mpPeer!==peer)return;
-  /* only a joined opponent blocks a new connection; a stale
-     half-open attempt (guest auto-retry) is replaced, not kept */
-  if(mpConn&&mpConn.open&&mpOppJoined){try{conn.close();}catch(e){}return;}
-  mpOppJoined=false;mpOppReady=false;
-  mpStatus('Your friend is connecting…');
-  mpWireConn(conn);mpWatchIce(conn,null);});
+  /* free-for-all hub: accept up to 3 guests; mpHostAcceptGuest
+     enforces the 4-player cap / match-started rejection on hello */
+  mpStatus('A player is connecting\u2026');
+  mpWireHostConn(conn);});
  peer.on('error',function(err){
   var type=err&&err.type;
   if(type==='unavailable-id'&&mpCreateTries<6){mpCreateRoom();return;}
@@ -2733,6 +2988,7 @@ function mpJoinRoom(){
  var code=(document.getElementById('mpCode').value||'')
   .toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(code.length!==4){mpStatus('Enter the 4-character room code first.');return;}
+ mpClientToken='c'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);
  mpJoinAttempt=0;
  mpJoinAttemptRun(code);}
 function mpJoinAttemptRun(code){
@@ -2768,8 +3024,9 @@ function mpJoinAttemptRun(code){
   try{conn=peer.connect('ar-strike-'+code.toLowerCase(),
    {reliable:true,serialization:'json'});}
   catch(e){attemptFailed();return;}
-  mpWireConn(conn);
-  mpWatchIce(conn,function(){attemptFailed();});
+  mpWireGuestConn(conn);
+  mpWatchIce(conn,function(){attemptFailed();},
+   function(){return mpConn===conn;});
   conn.on('open',function(){if(mpConn===conn)settled=true;});});
  peer.on('error',function(err){
   if(mpPeer!==peer)return;
@@ -2795,55 +3052,76 @@ function mpShowLobby(){
  document.getElementById('oppHud').hidden=true;
  document.getElementById('mpScanHint').hidden=true;
  document.getElementById('mpDetectHud').hidden=true;
+ document.getElementById('targetChips').hidden=true;
+ document.getElementById('spectateBanner').hidden=true;
  stage.classList.add('pregame');
  document.getElementById('startScreen').classList.add('hidden');
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('lobbyScreen').classList.remove('hidden');
  document.getElementById('roomCodeBig').textContent=mpCode;
- document.getElementById('lobbyHint').textContent=mpIsHost?
-  'Share this code with your friend. Both players tap READY, then START MATCH.':
-  'Connected. Both players tap READY — the host starts the match.';
  mpLobbyUi();layout();}
 function mpLobbyUi(){
- var meCard=document.getElementById('lobbyMe').parentNode,
-     oppCard=document.getElementById('lobbyOpp').parentNode;
- if(meCard)meCard.className='lobbyCard'+(mpMeReady?' ready':'');
- if(oppCard)oppCard.className='lobbyCard'+(mpOppReady?' ready':'');
+ var wrap=document.getElementById('lobbyPlayers');
+ if(wrap){
+  wrap.innerHTML='';
+  var list=mpPlayers.slice();
+  if(!list.length)list=[{id:mpMyId||'me',name:mpMyName,isHost:mpIsHost,
+   ready:mpMeReady,wins:0}];
+  for(var i=0;i<MP_MAX;i++){
+   var pl=list[i],card=document.createElement('div');
+   card.className='lobbyCard'+(pl?(pl.ready?' ready':''):' empty')+
+    (pl&&pl.id===mpMyId?' you':'');
+   var nm=document.createElement('div');nm.className='nm';
+   nm.textContent=pl?(pl.name+(pl.isHost?' (HOST)':'')+
+    (pl.id===mpMyId?' \u00b7 YOU':'')):'WAITING\u2026';
+   var st=document.createElement('div');
+   st.className='st'+(pl&&pl.ready?' ready':'');
+   st.textContent=!pl?'OPEN SLOT \u00b7 '+(i+1)+'/4':
+    (pl.ready?'\u2713 READY':'NOT READY')+
+    (pl.wins?' \u00b7 \u2605 '+pl.wins:'');
+   card.appendChild(nm);card.appendChild(st);wrap.appendChild(card);}}
+ var n=mpPlayers.length;
+ var readyN=mpPlayers.filter(function(pl){return pl.ready;}).length;
+ var allReady=n>=2&&readyN===n;
  var hint=document.getElementById('lobbyHint');
- if(hint)hint.textContent=!mpOppJoined?
-  (mpIsHost?'Share code '+mpCode+' with your friend. Waiting for them to join…':
-            'Waiting for the host…'):
-  (mpMeReady&&mpOppReady?(mpIsHost?'Both ready ✓ Tap START MATCH!':
-            'Both ready ✓ Host will start the match…'):
-   mpMeReady?'You are ready ✓ Waiting for '+(mpOppName||'opponent')+'…':
-   mpOppReady?(mpOppName||'Opponent')+' is ready ✓ Tap READY!':
-   'Both players tap READY. In the match, tap LOCK OPPONENT on your opponent — only they will count.');
- document.getElementById('lobbyMe').textContent=mpMyName+(mpIsHost?' (HOST)':'');
- var me=document.getElementById('lobbyMeSt');
- me.textContent=mpMeReady?'✓ READY':'NOT READY';
- me.className='st'+(mpMeReady?' ready':'');
- document.getElementById('lobbyOpp').textContent=
-  mpOppJoined?(mpOppName||'OPPONENT'):'WAITING…';
- var op=document.getElementById('lobbyOppSt');
- op.textContent=!mpOppJoined?'NOT JOINED':(mpOppReady?'✓ READY':'NOT READY');
- op.className='st'+(mpOppReady?' ready':'');
+ if(hint)hint.textContent=
+  n<2?(mpIsHost?'Share code '+mpCode+' \u2014 2 to 4 players free-for-all. Waiting for players to join\u2026':
+                'Connected. Waiting for the host\u2026'):
+  allReady?(mpIsHost?'All '+n+' ready \u2713 Tap START MATCH! (more can still join, up to 4)':
+                     'All '+n+' ready \u2713 Host will start the match\u2026'):
+  'Free-for-all, '+n+'/4 players \u2014 everyone tap READY ('+readyN+'/'+n+
+   ' ready). In the match, tap a name chip to pick your target, then LOCK them.';
+ var me=mpMe();
  var rb=document.getElementById('readyBtn');
- rb.textContent=mpMeReady?'✓ READY — TAP TO UNDO':'✓ READY';
+ rb.textContent=(me&&me.ready)?'\u2713 READY \u2014 TAP TO UNDO':'\u2713 READY';
  var sb=document.getElementById('startMatchBtn');
- var canStart=mpIsHost&&mpOppJoined&&mpMeReady&&mpOppReady;
+ var canStart=mpIsHost&&allReady;
  sb.disabled=!canStart;sb.style.opacity=canStart?'1':'.45';
- sb.textContent=canStart?'▶ START MATCH':
-  (!mpOppJoined?'WAITING FOR FRIEND…':'WAITING FOR READY…');
+ sb.textContent=canStart?'\u25b6 START MATCH \u00b7 '+n+' PLAYERS':
+  (n<2?'WAITING FOR PLAYERS\u2026':'WAITING FOR READY '+readyN+'/'+n+'\u2026');
  sb.style.display=mpIsHost?'':'none';}
 document.getElementById('lockOppBtn').addEventListener('click',function(){
  unlockAudio(false);lockOpponent();});
 document.getElementById('readyBtn').addEventListener('click',function(){
- unlockAudio(false);mpMeReady=!mpMeReady;
- mpSend({t:'ready',ready:mpMeReady});mpLobbyUi();});
+ unlockAudio(false);
+ var me=mpMe();if(!me)return;
+ me.ready=!me.ready;mpMeReady=me.ready;
+ if(mpIsHost)mpBroadcastState();
+ else mpSend({t:'ready',ready:me.ready});
+ mpLobbyUi();});
 document.getElementById('startMatchBtn').addEventListener('click',function(){
- if(!mpIsHost||!mpOppJoined||!mpMeReady||!mpOppReady)return;
- unlockAudio(false);mpSend({t:'start'});
- mpStartResendUntil=performance.now()+6000;mpCountdown();});
+ if(!mpIsHost||mpPlayers.length<2||
+    !mpPlayers.every(function(pl){return pl.ready;}))return;
+ unlockAudio(false);mpHostStartMatch();});
+function mpHostStartMatch(){
+ /* reset everyone, then countdown in sync on all phones */
+ mpPlayers.forEach(function(pl){
+  pl.hp=MP_HP;pl.score=0;pl.kills=0;pl.alive=true;pl.left=false;
+  pl.rematch=false;pl.ready=true;});
+ mpMatchEnded=false;
+ mpBroadcast({t:'start',players:mpSerializePlayers()},null);
+ mpStartResendUntil=performance.now()+6000;
+ mpCountdown();}
 document.getElementById('leaveLobbyBtn').addEventListener('click',function(){mpLeave();});
 bindFlip(document.getElementById('flipBtnLobby'));
 function mpCountdown(){
@@ -2864,7 +3142,7 @@ function mpCountdown(){
  },750);}
 function mpBeginMatch(){
  mode='mp';maxHp=MP_HP;hp=MP_HP;ammo=MAG_SIZE;reserve=600;
- score=mpWins;kills=0;wave=1;killsThisWave=0;
+ score=0;kills=0;wave=1;killsThisWave=0;
  particles=[];tracers=[];popups=[];lockTarget=null;lockLabel='';
  px=0;py=0;steps=0;walked=0;spawnMark=0;walkAcc=0;
  reloading=false;firing=false;walkHold=false;
@@ -2873,6 +3151,14 @@ function mpBeginMatch(){
  aimX=W/2;aimY=H/2;reacquireAt=0;
  /* NO drawn opponent: the target is the real person the camera sees.
     oppEntity now only tracks their HP for the HUD bar. */
+ if(mpPlayers.length<2){ /* safety net (e.g. legacy fake match) */
+  mpMyId='p0';
+  mpPlayers=[mpNewPlayer('p0',mpMyName,true),
+   mpNewPlayer('p1',mpOppName||'PLAYER 2',false)];}
+ mpPlayers.forEach(function(pl){
+  pl.hp=MP_HP;pl.score=0;pl.kills=0;pl.alive=true;pl.left=false;
+  pl.rematch=false;});
+ mpMatchEnded=false;mpSelectedTargetId=null;
  oppEntity={hp:MP_HP,state:'alive'};enemies=[];
  personBox=null;personSmooth=null;personSeenAt=0;personScore=0;
  allPeople=[];lastCandidates=[];oppVerified=false;lastOppBox=null;
@@ -2887,12 +3173,13 @@ function mpBeginMatch(){
  document.getElementById('overScreen').classList.add('hidden');
  document.getElementById('countScreen').classList.add('hidden');
  document.getElementById('oppHud').hidden=false;
+ mpEnsureSelected(); /* default target: first alive opponent */
  document.getElementById('oppName').textContent=mpOppName||'OPPONENT';
  locked=true;playing=true;resize();layout();
  startMusic();updateHUD();toast('FIGHT!');
  walkBtn.style.display='none'; /* you move for real; no walk button */
  ensurePersonDetection();
- updateLockBtn();
+ updateLockBtn();mpRenderTargetChips();mpUpdateSpectate();
  mpUpdateScanHint();}
 function personFresh(now){
  /* brackets/status only: keep the last box briefly between
@@ -2923,21 +3210,24 @@ function mpHitDecision(cx,cy,now,box,seenAt){
 function centerInPerson(now){
  /* crosshair red exactly when a shot right now would hit: only the
     LOCKED opponent counts — any other human never turns it red */
- if(!oppVerified)return false;
+ if(!oppVerified||!mpAmAlive())return false;
  return mpHitDecision(W/2,H/2,now,personSmooth,personSeenAt).hit;}
 function mpUpdateScanHint(){
  var hint=document.getElementById('mpScanHint');
  if(!hint)return;
- if(!(playing&&mode==='mp'&&mpInMatch)){hint.hidden=true;return;}
+ if(!(playing&&mode==='mp'&&mpInMatch&&mpAmAlive())){hint.hidden=true;return;}
  var now=performance.now();
  if(oppVerified&&personFresh(now)){hint.hidden=true;return;}
  hint.hidden=false;
  if(detState==='ready'&&!oppSignature)
   hint.innerHTML='Point at your opponent, tap LOCK OPPONENT'+
    '<small>Only the locked player counts — other people will not</small>';
- else if(detState==='ready')
-  hint.innerHTML='Find your locked opponent — other people do not count'+
-   '<small>Opponent on the crosshair, crosshair red, then hold FIRE</small>';
+ else if(detState==='ready'){
+  hint.textContent='Find '+(mpOppName||'your target')+
+   ' — other people do not count';
+  var sm=document.createElement('small');
+  sm.textContent='Opponent on the crosshair, crosshair red, then hold FIRE';
+  hint.appendChild(sm);}
  else if(detState==='failed')
   hint.innerHTML='Player detection could not load — retrying…'+
    '<small>Check internet on this phone. Detection runs on your '+
@@ -2948,7 +3238,7 @@ function mpUpdateScanHint(){
    'video is never uploaded.</small>';}
 function mpUpdateDetectHud(now){
  var el=document.getElementById('mpDetectHud');if(!el)return;
- if(!(playing&&mode==='mp'&&mpInMatch)){el.hidden=true;return;}
+ if(!(playing&&mode==='mp'&&mpInMatch&&mpAmAlive())){el.hidden=true;return;}
  el.hidden=false;
  var txt,cls;
  if(oppVerified&&personFresh(now)){txt='● OPPONENT LOCKED';cls='detected';}
@@ -2992,53 +3282,137 @@ function mpUpdate(dt,now){
  if(detState==='ready'&&detBusy&&lastDetResultAt&&
     now-lastDetResultAt>4000)detBusy=false;
  scheduleDetection();
- /* HP heartbeat ~8x/sec (also the disconnect detector) */
- if(now-lastMpSend>=120){lastMpSend=now;
-  mpSend({t:'pos',hp:Math.max(0,Math.ceil(hp))});}
- if(mpInMatch&&!mpFake&&now-lastMpMsgAt>7000)mpOnDisconnect();}
+ mpRenderTargetChips();mpUpdateSpectate();
+ if(mpFake)return;
+ if(mpIsHost){
+  /* host broadcasts full state ~3x/sec (HP/score/kills/alive sync
+     + guest disconnect detection) */
+  if(now-lastMpSend>=350){lastMpSend=now;mpBroadcastState();}
+  /* a guest silent >7s mid-match is eliminated, match fights on */
+  mpPlayers.slice().forEach(function(pl){
+   if(!pl.isHost&&!pl.left&&pl.lastMsgAt&&now-pl.lastMsgAt>7000){
+    var c=mpConns[pl.id];
+    if(c){try{c.close();}catch(e){}}
+    mpGuestGone(pl.id);}});
+ }else{
+  /* guest heartbeat to host ~8x/sec */
+  if(now-lastMpSend>=120){lastMpSend=now;mpSend({t:'pos'});}
+  if(mpInMatch&&now-lastMpMsgAt>7000)mpHostGone();
+ }}
 function mpShootHit(cx,cy,now){
- mpSend({t:'shot'});sndMpShotBoost();
- var e=oppEntity;if(!e||e.state==='dead')return;
+ if(!mpAmAlive())return;
+ var target=mpEnsureSelected();
+ if(mpIsHost)mpBroadcast({t:'shotfx',from:mpMyId},null);
+ else mpSend({t:'shot'});
+ sndMpShotBoost();
+ if(!target)return;
  var dec=mpHitDecision(cx,cy,now,personSmooth,personSeenAt);
  if(dec.hit&&!oppVerified)dec={hit:false,headshot:false,dmg:0,reason:'not-locked'};
  if(dec.hit){
   var dmg=dec.dmg,headshot=dec.headshot;
-  e.hp=Math.max(0,e.hp-dmg);
-  mpHitFlashT=.3; /* red flash over the opponent + HP bar */
+  /* predict locally for instant feedback; host state confirms
+     (HP only drops mid-match, so prediction is never undone) */
+  target.hp=Math.max(0,target.hp-dmg);
+  if(target.hp<=0)target.alive=false;
+  mpHitFlashT=.3;
   particles.push({type:'ring',x:W/2,y:H/2,vx:0,vy:0,r:6,life:.25,t:0});
   sparks(W/2,H/2);blood(W/2,H/2,headshot?22:12,1);sndMpHit(headshot);
   if(navigator.vibrate&&now-lastVibrateAt>190){lastVibrateAt=now;
    try{navigator.vibrate(22);}catch(err){}}
   hitmarkT=.45;
-  hitmarker.className=(e.hp<=0?'kill':(headshot?'head':''))+' mpBig';
+  hitmarker.className=(target.hp<=0?'kill':(headshot?'head':''))+' mpBig';
   popups.push({x:W/2,y:H/2-64,size:headshot?44:36,
-   txt:'-'+dmg+(headshot?' HEADSHOT!':' HIT'),t:0,life:1.0});
-  mpSend({t:'hit',dmg:dmg,head:headshot});
-  updateHUD();
-  if(e.hp<=0){e.state='dead';mpEndMatch(true);}
+   txt:'-'+dmg+(headshot?' HEADSHOT!':' HIT')+' '+target.name,t:0,life:1.0});
+  if(mpIsHost||mpFake)mpHostApplyHit(mpMyId,target.id,dmg,headshot,true);
+  else mpSend({t:'hit',target:target.id,dmg:dmg,head:headshot});
+  mpEnsureSelected();mpSyncLegacy();mpRenderTargetChips();updateHUD();
  }else{
-  /* shooting a non-player / unlocked person: say so clearly */
   var onSomeone=allPeople.some(function(c){
    return now-c.seenAt<1000&&cx>=c.box.x&&cx<=c.box.x+c.box.w&&
     cy>=c.box.y&&cy<=c.box.y+c.box.h;});
   if(onSomeone&&now-lastNotPlayerPopupAt>800){
    lastNotPlayerPopupAt=now;
    popups.push({x:W/2,y:H/2-64,size:30,
-    txt:oppSignature?'✕ NOT PLAYER':'🎯 TAP LOCK OPPONENT FIRST',
+    txt:oppSignature?'\u2715 NOT PLAYER':'\ud83c\udfaf TAP LOCK OPPONENT FIRST',
     t:0,life:1.0});}
   particles.push({type:'dust',x:cx,y:cy,vx:rand(-30,30),vy:rand(-55,-18),
    r:rand(5,10),life:rand(.35,.6),t:0});}}
-function mpTakeDamage(dmg,head){
+function mpHostApplyHit(fromId,targetId,dmg,head,alreadyPredicted){
+ /* HOST authoritative: validate, apply, credit score/kills, relay */
+ if(!mpIsHost&&!mpFake)return;
+ if(!mpInMatch||mpMatchEnded)return;
+ var shooter=mpPlayerById(fromId),target=mpPlayerById(targetId);
+ dmg=clamp(Math.round(+dmg||0),0,60);
+ if(!shooter||!target||shooter===target||!dmg)return;
+ if(!shooter.alive||shooter.left||!target.alive||target.left)return;
+ if(!alreadyPredicted)target.hp=Math.max(0,target.hp-dmg);
+ /* if predicted, target.hp already reflects this hit exactly once */
+ shooter.score+=dmg;
+ var killed=target.hp<=0;
+ if(killed&&target.alive){
+  target.alive=false;shooter.kills++;shooter.score+=100;}
+ mpBroadcastState();
+ mpBroadcast({t:'hitfx',from:fromId,to:targetId,dmg:dmg,head:!!head,
+  hpAfter:target.hp,killed:killed},fromId);
+ if(targetId===mpMyId)mpTakeDamage(dmg,head,target.hp);
+ else if(killed&&fromId!==mpMyId)
+  toast(shooter.name+' TAGGED OUT '+target.name);
+ if(killed)mpEnsureSelected();
+ mpSyncLegacy();mpRenderTargetChips();mpUpdateSpectate();
+ if(killed)mpHostCheckEnd();}
+function mpHostCheckEnd(){
+ if(!mpIsHost&&!mpFake)return;
+ if(!mpInMatch||mpMatchEnded)return;
+ var alive=mpAlivePlayers();
+ if(mpPlayers.length>=2&&alive.length<=1){
+  var winner=alive.length?alive[0]:null;
+  if(winner)winner.wins++;
+  mpBroadcast({t:'end',winnerId:winner?winner.id:null,
+   players:mpSerializePlayers()},null);
+  mpEndMatch(winner?winner.id:null);}}
+function mpTakeDamage(dmg,head,hpAfter){
  if(!playing||mode!=='mp')return;
- hp=Math.max(0,hp-dmg);lastHurtAt=performance.now();
+ if(hpAfter!=null)hp=clamp(hpAfter,0,MP_HP);
+ else hp=Math.max(0,hp-dmg);
+ var me=mpMe();if(me)me.hp=hp;
+ lastHurtAt=performance.now();
  dmgT=1;sndHurt();shake=Math.min(1,shake+.7);
  popups.push({x:W/2,y:H/2-64,size:head?44:36,
   txt:'-'+dmg+(head?' HEADSHOT!':' HIT'),t:0,life:1.0});
  if(navigator.vibrate){try{navigator.vibrate(40);}catch(e){}}
- updateHUD();
- if(hp<=0){mpSend({t:'dead'});mpEndMatch(false);}}
-function mpEndMatch(won,leftMsg){
- if(!mpInMatch&&!playing)return;
+ updateHUD();mpUpdateSpectate();
+ if(hp<=0&&mpAlivePlayers().length>1)
+  toast('TAGGED OUT \u2014 SPECTATING');}
+function mpRenderStandings(winnerId){
+ var wrap=document.getElementById('standings');if(!wrap)return;
+ if(mpPlayers.length<2){wrap.hidden=true;return;}
+ var rows=mpPlayers.slice().sort(function(a,b){
+  if((a.id===winnerId)!==(b.id===winnerId))return a.id===winnerId?-1:1;
+  if(a.alive!==b.alive)return a.alive?-1:1;
+  if(b.kills!==a.kills)return b.kills-a.kills;
+  if(b.score!==a.score)return b.score-a.score;
+  return b.hp-a.hp;});
+ wrap.innerHTML='';wrap.hidden=false;
+ rows.forEach(function(pl,i){
+  var row=document.createElement('div');
+  row.className='standRow'+(pl.id===winnerId?' winner':'')+
+   (pl.id===mpMyId?' you':'');
+  var rk=document.createElement('span');rk.className='rk';
+  rk.textContent=(pl.id===winnerId?'\ud83c\udfc6':'#'+(i+1));
+  var nm=document.createElement('span');nm.className='nm';
+  nm.textContent=pl.name+(pl.id===mpMyId?' (YOU)':'');
+  var dt=document.createElement('span');dt.className='dt';
+  dt.textContent=pl.kills+' kills \u00b7 '+pl.score+' pts \u00b7 '+
+   (pl.left?'LEFT':pl.alive?'HP '+Math.ceil(pl.hp):'TAGGED OUT')+
+   (pl.wins?' \u00b7 \u2605 '+pl.wins:'');
+  row.appendChild(rk);row.appendChild(nm);row.appendChild(dt);
+  wrap.appendChild(row);});}
+function mpEndMatch(winnerId,leftMsg){
+ if(mpMatchEnded)return;
+ if(!mpInMatch&&!playing&&!leftMsg)return;
+ mpMatchEnded=true;
+ var won=!!winnerId&&winnerId===mpMyId;
+ var winner=mpPlayerById(winnerId);
  mpInMatch=false;playing=false;firing=false;walkHold=false;stopMusic();
  stage.classList.add('pregame');
  document.getElementById('oppHud').hidden=true;
@@ -3047,61 +3421,72 @@ function mpEndMatch(won,leftMsg){
  document.getElementById('oppDirHud').hidden=true;
  document.getElementById('lockOppBtn').hidden=true;
  document.getElementById('lowHpWarn').hidden=true;
+ document.getElementById('targetChips').hidden=true;
+ document.getElementById('spectateBanner').hidden=true;
  crosshair.classList.remove('onTarget');
  personBox=null;personSmooth=null;enemies=[];lockTarget=null;
  allPeople=[];oppVerified=false;
  if(!leftMsg){if(won)sndVictory();else sndDefeat();}
- if(oppEntity&&won){oppEntity.hp=0;oppEntity.state='dead';}
- if(won&&!leftMsg)mpWins++;else if(!won&&!leftMsg)mpOppWins++;
- score=mpWins;
+ mpSyncLegacy();
  document.getElementById('overTitle').innerHTML=leftMsg?
-  'OPPONENT <span class="red">LEFT</span>':
-  (won?'🏆 <span class="red">VICTORY</span>':'<span class="red">TAGGED OUT</span>');
- document.getElementById('finalScore').textContent=
-  mpMyName+' '+mpWins+' — '+mpOppWins+' '+(mpOppName||'OPPONENT');
+  'MATCH <span class="red">ENDED</span>':
+  (won?'\ud83c\udfc6 <span class="red">VICTORY</span>':
+   '<span class="red">TAGGED OUT</span>');
+ document.getElementById('finalScore').textContent=leftMsg?
+  'FREE-FOR-ALL \u00b7 '+mpPlayers.length+' PLAYERS':
+  (winner?winner.name+' WINS':'DRAW');
+ mpRenderStandings(winnerId);
  document.getElementById('finalStats').textContent=leftMsg||
-  (won?'You tagged out '+(mpOppName||'your opponent')+'.':
-        (mpOppName||'Opponent')+' tagged you out.');
+  (won?'Last player standing \u2014 you win the free-for-all!':
+   (winner?winner.name+' is the last player standing.':'No winner this time.'));
  var rb=document.getElementById('restartBtn');
- rb.textContent='↻ PLAY AGAIN';rb.disabled=false;rb.style.opacity='1';
- rb.style.display=leftMsg?'none':'';
+ rb.textContent='\u21bb PLAY AGAIN';rb.disabled=false;rb.style.opacity='1';
+ rb.style.display=(leftMsg||mpPlayers.length<2)?'none':'';
  document.getElementById('leaveBtn').style.display='';
  document.getElementById('overScreen').classList.remove('hidden');
  updateHUD();}
 function mpRematch(){
  if(mpFake){mpCountdown();return;}
- mpRematchMe=true;
- document.getElementById('finalStats').textContent=
-  'Rematch requested ✓ Waiting for '+(mpOppName||'opponent')+
-  ' to tap PLAY AGAIN…';
+ var me=mpMe();if(!me)return;
+ me.rematch=true;mpRematchMe=true;
+ mpUpdateRematchUi();
+ if(mpIsHost){mpBroadcastState();mpMaybeRematch();}
+ else mpSend({t:'rematch'});}
+function mpUpdateRematchUi(){
+ var n=mpPlayers.length;
+ var yes=mpPlayers.filter(function(pl){return pl.rematch;}).length;
+ var me=mpMe();
  var rb=document.getElementById('restartBtn');
- rb.textContent='↻ REMATCH ✓ WAITING…';rb.disabled=true;rb.style.opacity='.6';
- mpSend({t:'rematch'});
- mpMaybeRematch();}
+ if(me&&me.rematch){
+  rb.textContent='\u21bb REMATCH \u2713 WAITING '+yes+'/'+n+'\u2026';
+  rb.disabled=true;rb.style.opacity='.6';
+  document.getElementById('finalStats').textContent=
+   'Rematch requested \u2713 '+yes+'/'+n+
+   ' players ready \u2014 everyone taps PLAY AGAIN to restart.';
+ }else if(yes>0&&!playing&&mode==='mp'){
+  rb.textContent='\u21bb ACCEPT REMATCH ('+yes+'/'+n+')';
+  rb.disabled=false;rb.style.opacity='1';
+  document.getElementById('finalStats').textContent=
+   yes+'/'+n+' players want a rematch \u2014 tap ACCEPT REMATCH.';}}
 function mpMaybeRematch(){
- if(mpRematchMe&&mpRematchOpp){
-  mpRematchMe=false;mpRematchOpp=false;
-  mpMeReady=true;mpOppReady=true;
-  if(mpIsHost){mpSend({t:'start'});
-   mpStartResendUntil=performance.now()+6000;mpCountdown();}
-  /* guest waits for host 'start' */}}
-function mpOnDisconnect(){
- if(mpFake)return;
- var wasInMatch=mpInMatch||playing&&mode==='mp';
- var wasLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
- mpOppJoined=false;mpOppReady=false;mpRematchOpp=false;
- if(wasInMatch){mpEndMatch(true,'Your opponent disconnected. You win by forfeit.');}
- else if(wasLobby){
-  mpStatus('Opponent disconnected. Share code '+mpCode+' again or LEAVE.');
-  mpLobbyUi();}
- mpConn=null;}
+ if(!mpIsHost||mpInMatch||mpCounting)return;
+ if(mpPlayers.length>=2&&
+    mpPlayers.every(function(pl){return pl.rematch;}))
+  mpHostStartMatch();}
+function mpOnDisconnect(){ /* legacy entry: route by role */
+ if(mpIsHost)return;
+ mpHostGone();}
 function mpLeave(){
+ if(mpIsHost&&!mpFake)mpBroadcast({t:'hostLeft'},null);
+ else if(!mpFake)mpSend({t:'leave'});
  mpResetPeer();mpFake=false;mode='solo';maxHp=100;mpInMatch=false;
  stage.classList.remove('mpMode');
  playing=false;firing=false;walkHold=false;stopMusic();
  document.getElementById('oppHud').hidden=true;
  document.getElementById('mpScanHint').hidden=true;
  document.getElementById('mpDetectHud').hidden=true;
+ document.getElementById('targetChips').hidden=true;
+ document.getElementById('spectateBanner').hidden=true;
  crosshair.classList.remove('onTarget');
  personBox=null;personSmooth=null;enemies=[];lockTarget=null;
  document.getElementById('lobbyScreen').classList.add('hidden');
@@ -3111,45 +3496,71 @@ function mpLeave(){
  document.getElementById('startScreen').classList.remove('hidden');
  setModeUi(true);mpStatus('Left the room. Create or join a room to play again.');
  updateHUD();layout();}
-function mpOnMessage(d){
+function mpOnMessage(d,fromId){
  if(!d||typeof d!=='object')return;
- if(d.t==='hello'){
-  var firstHello=!mpOppJoined;
-  mpOppName=String(d.name||'OPPONENT').slice(0,12).toUpperCase();
-  mpOppJoined=true;
-  if(!d.ack){ /* answer every non-ack hello: if our first reply was
-    lost, their resend must still get an answer (ack stops ping-pong) */
-   mpSend({t:'hello',name:mpMyName,ack:true});
-   mpSend({t:'ready',ready:mpMeReady});}
-  if(firstHello)mpStatus(mpOppName+' joined the room.');
-  mpLobbyUi();
- }else if(d.t==='ready'){
-  mpOppReady=!!d.ready;mpOppJoined=true;mpLobbyUi();
+ if(mpIsHost&&!mpFake){
+  /* ---- host hub: messages from guests (fromId set by wiring) ---- */
+  var pl=mpPlayerById(fromId);
+  if(d.t==='ready'&&pl){
+   pl.ready=!!d.ready;pl.lastMsgAt=performance.now();
+   mpBroadcastState();mpLobbyUi();
+  }else if(d.t==='hit'&&pl){
+   mpHostApplyHit(fromId,String(d.target||''),
+    clamp(+d.dmg||0,0,60),!!d.head,false);
+  }else if(d.t==='shot'&&pl){
+   mpBroadcast({t:'shotfx',from:fromId},fromId);
+   if(mpInMatch)sndEnemyShot(12);
+  }else if(d.t==='rematch'&&pl){
+   pl.rematch=true;mpBroadcastState();mpUpdateRematchUi();
+   mpMaybeRematch();
+  }else if(d.t==='leave'&&pl){
+   mpGuestGone(fromId);
+  } /* 'pos' heartbeat: lastMsgAt already updated by wiring */
+  return;}
+ if(mpFake){
+  /* test hook: simulated opponent(s) act through the host logic */
+  var fakeFrom=fromId||(mpAliveOpponents()[0]||{}).id;
+  if(d.t==='hit'&&fakeFrom)
+   mpHostApplyHit(fakeFrom,String(d.target||mpMyId),
+    clamp(+d.dmg||0,0,60),!!d.head,false);
+  else if(d.t==='shot'&&mpInMatch)sndEnemyShot(12);
+  return;}
+ /* ---- guest: messages from the host hub ---- */
+ if(d.t==='welcome'){
+  mpMyId=String(d.id);
+  mpApplyPlayers(d.players);
+  mpStatus('Connected \u2713 Room '+mpCode+' \u2014 '+
+   mpPlayers.length+'/4 players. Everyone tap READY.');
+  mpShowLobby();mpLobbyUi();
+ }else if(d.t==='reject'){
+  var reason=String(d.reason||'Could not join that room.');
+  mpResetPeer();
+  document.getElementById('lobbyScreen').classList.add('hidden');
+  stage.classList.add('pregame');
+  document.getElementById('startScreen').classList.remove('hidden');
+  setModeUi(true);mpFail(reason,'join');layout();
+ }else if(d.t==='state'){
+  mpApplyPlayers(d.players);
+  if(d.inMatch&&!mpInMatch&&!mpCounting)mpCountdown();
  }else if(d.t==='start'){
-  if(!mpIsHost&&!mpInMatch&&!mpCounting)mpCountdown();
- }else if(d.t==='pos'){
-  if(oppEntity&&typeof d.hp==='number'&&mpInMatch&&
-     oppEntity.state!=='dead'){
-   /* opponent HP only ever drops during a match: take the lower
-      value so a heartbeat sent before our hit landed cannot
-      resurrect HP we already took off */
-   oppEntity.hp=Math.min(oppEntity.hp,clamp(d.hp,0,MP_HP));
-   updateHUD();
-   if(oppEntity.hp<=0&&mpInMatch)mpEndMatch(true);}
- }else if(d.t==='shot'){
-  if(mpInMatch)sndEnemyShot(12);
- }else if(d.t==='hit'){
-  mpTakeDamage(clamp(+d.dmg||0,0,100),!!d.head);
- }else if(d.t==='dead'){
-  if(mpInMatch)mpEndMatch(true);
- }else if(d.t==='rematch'){
-  mpRematchOpp=true;
-  if(mpRematchMe)mpMaybeRematch();
-  else if(!playing&&mode==='mp'){
-   document.getElementById('finalStats').textContent=
-    (mpOppName||'Opponent')+' wants a rematch — tap ACCEPT REMATCH.';
-   var rb2=document.getElementById('restartBtn');
-   rb2.textContent='↻ ACCEPT REMATCH';rb2.disabled=false;rb2.style.opacity='1';}
+  if(d.players)mpApplyPlayers(d.players);
+  if(!mpInMatch&&!mpCounting)mpCountdown();
+ }else if(d.t==='shotfx'){
+  if(mpInMatch&&d.from!==mpMyId)sndEnemyShot(12);
+ }else if(d.t==='hitfx'){
+  var shooter=mpPlayerById(d.from),victim=mpPlayerById(d.to);
+  if(victim){victim.hp=Math.min(victim.hp,clamp(+d.hpAfter||0,0,MP_HP));
+   if(d.killed)victim.alive=false;}
+  if(d.to===mpMyId)mpTakeDamage(clamp(+d.dmg||0,0,60),!!d.head,
+   clamp(+d.hpAfter||0,0,MP_HP));
+  else if(d.killed&&shooter&&victim)
+   toast(shooter.name+' TAGGED OUT '+victim.name);
+  mpEnsureSelected();mpRenderTargetChips();mpUpdateSpectate();
+ }else if(d.t==='end'){
+  if(d.players)mpApplyPlayers(d.players);
+  mpEndMatch(d.winnerId||null);
+ }else if(d.t==='hostLeft'){
+  mpHostGone();
  }}
 
 /* ================================================================
@@ -3235,13 +3646,13 @@ function lockOpponent(){
  return true;}
 function updateLockBtn(){
  var b=document.getElementById('lockOppBtn');if(!b)return;
- var inMp=playing&&mode==='mp'&&mpInMatch;
+ var inMp=playing&&mode==='mp'&&mpInMatch&&mpAmAlive();
  b.hidden=!inMp;
  b.textContent=oppSignature?'✓ OPPONENT LOCKED — TAP TO RE-LOCK':'🎯 LOCK OPPONENT';
  b.className=oppSignature?'locked':'';}
 function mpUpdateDirHud(now){
  var el=document.getElementById('oppDirHud');if(!el)return;
- if(!(playing&&mode==='mp'&&mpInMatch)){el.hidden=true;return;}
+ if(!(playing&&mode==='mp'&&mpInMatch&&mpAmAlive())){el.hidden=true;return;}
  el.hidden=false;
  var txt;
  if(oppVerified&&personFresh(now))
@@ -3492,26 +3903,31 @@ function drawMpPerson(){
  if(frac>0){rr(bx+1,by+5,Math.max(6,(bw-2)*frac),7,3.5);ctx.fill();}
  ctx.restore();}
 
-/* lobby heartbeat check (match heartbeat lives in mpUpdate) */
+/* lobby / rematch heartbeat + reliability resends */
 setInterval(function(){
- /* keep the host/guest signaling socket alive so the room code
-    stays joinable while waiting in the lobby */
  if(mpPeer&&!mpPeer.destroyed&&mpPeer.disconnected){
   try{mpPeer.reconnect();}catch(e){}}
- if(mpFake||!mpConn)return;
+ if(mpFake)return;
+ var now=performance.now();
  var inLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
- if(inLobby&&mpOppJoined&&performance.now()-lastMpMsgAt>9000)mpOnDisconnect();
- /* handshake insurance: keep saying hello until the opponent is
-    confirmed joined, so one lost hello can never strand the lobby
-    on WAITING with a live connection underneath */
- if(inLobby&&mpConn.open&&!mpOppJoined)
-  mpSend({t:'hello',name:mpMyName});
- if(inLobby&&mpOppJoined)mpSend({t:'ready',ready:mpMeReady});
- /* rematch reliability: keep asking until the next match starts,
-    so one lost message can never strand a player on this screen */
- if(mpRematchMe&&!mpInMatch&&mode==='mp')mpSend({t:'rematch'});
- if(mpIsHost&&mpStartResendUntil&&performance.now()<mpStartResendUntil)
-  mpSend({t:'start'});
+ if(mpIsHost){
+  if(mpPlayers.length>1)mpBroadcastState();
+  /* lobby guest silent >9s: drop them so the room can start */
+  if(inLobby)mpPlayers.slice().forEach(function(pl){
+   if(!pl.isHost&&pl.lastMsgAt&&now-pl.lastMsgAt>9000){
+    var c=mpConns[pl.id];
+    if(c){try{c.close();}catch(e){}}
+    mpGuestGone(pl.id);}});
+  if(mpStartResendUntil&&now<mpStartResendUntil)
+   mpBroadcast({t:'start',players:mpSerializePlayers()},null);
+ }else if(mpConn&&mpConn.open){
+  if(inLobby&&!mpMyId)
+   mpSend({t:'hello',name:mpMyName,token:mpClientToken});
+  else if(inLobby&&mpMe())
+   mpSend({t:'ready',ready:mpMe().ready});
+  if(mpRematchMe&&!mpInMatch&&mode==='mp')mpSend({t:'rematch'});
+  if(inLobby&&now-lastMpMsgAt>9000)mpHostGone();
+ }
 },1500);
 
 /* test hooks (audit only, ?test=1): simulated iOS portrait stream.
@@ -3583,6 +3999,10 @@ if(isTest){
   mpState:function(){return{mode:mode,hp:hp,maxHp:maxHp,playing:playing,
    oppHp:oppEntity?oppEntity.hp:null,mpInMatch:mpInMatch,
    wins:mpWins,oppWins:mpOppWins,code:mpCode,isHost:mpIsHost,
+   myId:mpMyId,selectedTarget:mpSelectedTargetId,
+   players:mpSerializePlayers(),
+   chipsVisible:!document.getElementById('targetChips').hidden,
+   spectateVisible:!document.getElementById('spectateBanner').hidden,
    meReady:mpMeReady,oppReady:mpOppReady,oppJoined:mpOppJoined,
    peerLib:typeof Peer!=='undefined',detState:detState,
    enemies:enemies.length,
@@ -3629,10 +4049,17 @@ if(isTest){
   mpSim:signatureSimilarity,
   mpClearPerson:function(){personBox=null;personSmooth=null;
    personSeenAt=0;oppVerified=false;allPeople=[];return true;},
-  mpFakeMatch:function(){mpFake=true;mpIsHost=true;mpCode='TEST';
-   mpMyName='PLAYER 1';mpOppName='PLAYER 2';mpOppJoined=true;
+  mpFakeMatch:function(n){mpFake=true;mpIsHost=true;mpCode='TEST';
+   mpMyName='PLAYER 1';mpMyId='p0';
+   var count=Math.min(4,Math.max(2,n||2));
+   mpPlayers=[];
+   for(var i=0;i<count;i++){
+    var pl=mpNewPlayer('p'+i,'PLAYER '+(i+1),i===0);
+    pl.ready=true;mpPlayers.push(pl);}
+   mpOppName='PLAYER 2';mpOppJoined=true;
    mpMeReady=true;mpOppReady=true;mpBeginMatch();return true;},
-  mpMessage:function(d){mpOnMessage(d);},
+  mpSelectTarget:function(id){mpSelectTarget(id,true);return mpSelectedTargetId;},
+  mpMessage:function(d,fromId){mpOnMessage(d,fromId);},
   mpShoot:function(){if(playing)shoot(performance.now());}};
 }
 })();
