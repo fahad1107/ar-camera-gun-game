@@ -2613,9 +2613,17 @@ setStartLabel();
    JSON pub/sub on that one topic. The HOST stays authoritative:
    guests send intents to the host, the host applies and broadcasts
    state. Each phone connects to ALL brokers in parallel and
-   publishes to every connected one (receivers de-dupe by message
-   id), so the room works as long as any single broker is reachable
-   from both phones — broker failover with no split-brain.
+   publishes EVERY message to every connected one (receivers
+   de-dupe by message id), so the room works as long as any single
+   broker is reachable from both phones — broker failover with no
+   split-brain. The host also publishes a retained "hostAlive"
+   presence (fresh timestamp, every heartbeat) on
+   arstrike/<code>/host on all brokers, and the guest re-sends its
+   join every heartbeat until welcomed, so a phone that reaches a
+   shared broker late — or whose first socket silently died
+   (short keepalive exposes zombies fast) — still lands in the
+   room instead of timing out. Status lines show how many servers
+   each phone is actually connected to.
    The opponent is the REAL person in the camera view: on-device
    person detection (TensorFlow.js COCO-SSD, loaded lazily only in
    multiplayer) finds them in live frames; there is NO drawn soldier
@@ -2660,11 +2668,24 @@ var MP_HP=500;
    message id for de-dupe across brokers). A phone ignores its own
    echoed messages, duplicates arriving via a second broker, and
    (as a guest) anything not sent by the host it joined. */
+/* Live-checked 19 Dec 2026 from a test network: broker.emqx.io and
+   broker-cn.emqx.io answered instantly (and are bridged, so either
+   hostname reaches the same room), shiftr's public broker answered
+   on port 443 (passes restrictive carrier/firewall networks that
+   block odd ports; public/public is its documented public login).
+   HiveMQ and Mosquitto WebSocket upgrades hung from that network,
+   so they are kept only as extra parallel paths — the room must
+   never depend on them alone. All are tried in parallel on every
+   phone; one shared broker is enough. */
 var MP_BROKERS=[
- 'wss://broker.emqx.io:8084/mqtt',
- 'wss://broker.hivemq.com:8884/mqtt',
- 'wss://test.mosquitto.org:8081'];
+ {url:'wss://broker.emqx.io:8084/mqtt'},
+ {url:'wss://public.cloud.shiftr.io:443/mqtt',
+  username:'public',password:'public'},
+ {url:'wss://broker-cn.emqx.io:8084/mqtt'},
+ {url:'wss://broker.hivemq.com:8884/mqtt'},
+ {url:'wss://test.mosquitto.org:8081'}];
 var mpClients=[],mpClientId='',mpHostClientId='',mpTopic='',
+ mpPresenceTopic='',mpLastHostSeenAt=0,mpJoinStartedAt=0,
  mpGen=0,mpMsgSeq=0,mpSeenMsgs={},mpBrokerOk=0,mpRoomLive=false,
  mpProbeTimer=null,mpConnectTimer=null,mpProbeCollision=false,
  mpSentLog=[];
@@ -2676,6 +2697,8 @@ function mpEnsureClientId(){
  return mpClientId;}
 function mpTopicFor(code){
  return 'arstrike/'+String(code||'').toLowerCase();}
+function mpPresenceTopicFor(code){
+ return mpTopicFor(code)+'/host';}
 function mpEnsureMqttLib(cb,fail){
  if(typeof mqtt!=='undefined'&&mqtt.connect){cb();return;}
  loadScriptFallback([
@@ -2685,6 +2708,18 @@ function mpEnsureMqttLib(cb,fail){
  .then(function(){
   if(typeof mqtt!=='undefined'&&mqtt.connect)cb();else fail();})
  .catch(fail);}
+function mpPublishRaw(topic,payload,opts){
+ /* EVERY message goes to EVERY connected broker, never just the
+    first: two phones may share only one broker, and it is not
+    necessarily the same one each phone connected to first.
+    Receivers de-dupe copies arriving via several brokers by _mid
+    (the identical payload string is sent on each path). */
+ var sent=false;
+ mpClients.forEach(function(rec){
+  if(rec.connected){
+   try{rec.client.publish(topic,payload,opts||{qos:1});sent=true;}
+   catch(e){}}});
+ return sent;}
 function mpPublish(obj,to,exceptId){
  if(!mpTopic)return false;
  var env={},k;
@@ -2696,12 +2731,22 @@ function mpPublish(obj,to,exceptId){
   if(mpSentLog.length>80)mpSentLog.shift();}
  var payload;
  try{payload=JSON.stringify(env);}catch(e){return false;}
- var sent=false;
- mpClients.forEach(function(rec){
-  if(rec.connected){
-   try{rec.client.publish(mpTopic,payload,{qos:1});sent=true;}
-   catch(e){}}});
- return sent;}
+ return mpPublishRaw(mpTopic,payload,{qos:1});}
+function mpPublishPresence(){
+ /* Retained host-alive on all brokers, refreshed every heartbeat
+    with a fresh timestamp: a guest subscribing late learns at once
+    that the host exists on a shared broker, and a stale retained
+    copy (host crashed/left) is ignored by its old timestamp. */
+ if(!mpIsHost||!mpPresenceTopic)return;
+ var env={t:'hostAlive',code:mpCode,players:mpPlayers.length,
+  ts:Date.now(),_from:mpEnsureClientId(),_to:'all',_except:null,
+  _pid:mpMyId,_mid:mpClientId+':'+(++mpMsgSeq)};
+ var payload;
+ try{payload=JSON.stringify(env);}catch(e){return;}
+ mpPublishRaw(mpPresenceTopic,payload,{qos:1,retain:true});}
+function mpClearPresence(){
+ if(!mpPresenceTopic)return;
+ mpPublishRaw(mpPresenceTopic,'',{qos:1,retain:true});}
 function mpSend(obj){ /* guest -> host; host -> broadcast to all */
  if(mpIsHost){mpBroadcast(obj,null);return;}
  mpPublish(obj,'host',null);}
@@ -2715,37 +2760,82 @@ function mpSendJoin(){
 function mpBrokerCount(){
  mpBrokerOk=mpClients.filter(function(r){return r.connected;}).length;
  return mpBrokerOk;}
+function mpConnLabel(){
+ var n=mpBrokerCount();
+ return 'Connected \u2713 ('+n+' server'+(n===1?'':'s')+')';}
+function mpRefreshConnStatus(){
+ /* Keep the waiting status honest as broker paths come and go:
+    "Connected ✓ (3 servers)" tells the players at a glance how
+    many shared paths their phone actually has. Never overwrite a
+    READY status the player just caused. */
+ if(mpFake||!mpRoomLive||mpInMatch||mpCounting)return;
+ var lobby=document.getElementById('lobbyScreen');
+ if(!lobby||lobby.classList.contains('hidden'))return;
+ if(mpIsHost){
+  if(mpPlayers.length<2&&!mpMyReadyDisplay())
+   mpStatus(mpConnLabel()+' Room '+mpCode+
+    ' ready \u2014 share this code with up to 3 friends '+
+    '(2\u20134 players). Waiting for players to join\u2026');
+ }else if(!mpMyId&&mpReadySeq===0){
+  mpStatus(mpConnLabel()+(mpLastHostSeenAt?
+   ' host found \u2713 joining room ':
+   ' waiting for host\u2026 joining room ')+mpCode+
+   '. Keep both phones on this screen.');}}
+function mpSubscribeAll(client,gen){
+ var room=mpTopic,pres=mpPresenceTopic;
+ try{client.subscribe(room,{qos:1},function(err){
+  if(err||gen!==mpGen||room!==mpTopic)return;
+  /* Subscription is LIVE on this broker: announce on this path at
+     once, so a join/welcome can never be lost because it was
+     published before the subscribe took effect here. Idempotent:
+     the host re-welcomes a known guest, presence just refreshes. */
+  if(mpIsHost&&mpRoomLive){mpPublishPresence();
+   if(mpPlayers.length>1)mpBroadcastState();}
+  else if(!mpIsHost&&!mpMyId&&mpRoomLive)mpSendJoin();
+ });}catch(e){}
+ if(pres)try{client.subscribe(pres,{qos:1});}catch(e){}}
 function mpConnectBrokers(onFirst){
  /* Connect to every broker in parallel: whichever answers first
     opens the room (failover), the rest join as redundant paths.
-    A broker that fails/times out (6s) simply never marks itself
-    connected; mqtt.js keeps retrying it in the background. */
+    A broker that fails/times out simply never marks itself
+    connected; mqtt.js keeps retrying it in the background.
+    keepalive is SHORT (12s): a silently-dead socket (LTE NAT
+    drop, iOS throttling) is exposed and reconnected within
+    ~12-24s instead of looking "connected" while swallowing
+    every join — the exact failure in the BX2C screenshots. */
  var gen=mpGen,first=false;
- MP_BROKERS.forEach(function(url,i){
+ MP_BROKERS.forEach(function(broker,i){
   var client;
-  try{
-   client=mqtt.connect(url,{
-    clientId:mpEnsureClientId()+'-'+i+'-'+
-     Math.random().toString(36).slice(2,6),
-    clean:true,keepalive:30,connectTimeout:6000,
-    reconnectPeriod:2500});}
+  var opts={
+   clientId:mpEnsureClientId()+'-'+i+'-'+
+    Math.random().toString(36).slice(2,6),
+   clean:true,keepalive:12,connectTimeout:8000,
+   reconnectPeriod:2000,resubscribe:true};
+  if(broker.username){opts.username=broker.username;
+   opts.password=broker.password;}
+  try{client=mqtt.connect(broker.url,opts);}
   catch(e){return;}
-  var rec={client:client,url:url,connected:false};
+  var rec={client:client,url:broker.url,connected:false};
   mpClients.push(rec);
   client.on('connect',function(){
    if(gen!==mpGen)return;
    var wasDown=mpBrokerOk===0;
    rec.connected=true;mpBrokerCount();
-   try{client.subscribe(mpTopic,{qos:1});}catch(e){}
-   if(!first){first=true;if(onFirst)onFirst();return;}
-   /* a path came back after a full outage: re-announce */
-   if(wasDown&&mpRoomLive){
-    mpStatus('Connected \u2713 '+(mpIsHost?
+   mpSubscribeAll(client,gen);
+   /* announce on EVERY path that comes up, not just the first */
+   if(mpIsHost&&mpRoomLive)mpPublishPresence();
+   else if(!mpIsHost&&!mpMyId&&mpRoomLive)mpSendJoin();
+   if(!first){first=true;if(onFirst)onFirst();}
+   else if(wasDown&&mpRoomLive){
+    /* a path came back after a full outage: re-announce */
+    mpStatus(mpConnLabel()+' '+(mpIsHost?
      'room '+mpCode+' is live again.':'back in room '+mpCode+'.'));
     if(mpIsHost)mpBroadcastState();
-    else if(!mpMyId)mpSendJoin();}});
+    else if(!mpMyId)mpSendJoin();}
+   mpRefreshConnStatus();});
   client.on('message',function(topic,payload){
-   if(gen!==mpGen||topic!==mpTopic)return;
+   if(gen!==mpGen)return;
+   if(topic!==mpTopic&&topic!==mpPresenceTopic)return;
    var d;
    try{d=JSON.parse(payload.toString());}catch(e){return;}
    mpHandleEnvelope(d);});
@@ -2753,7 +2843,8 @@ function mpConnectBrokers(onFirst){
    if(gen!==mpGen||!rec.connected)return;
    rec.connected=false;mpBrokerCount();
    if(mpBrokerOk===0&&mpRoomLive)
-    mpStatus('Connection lost \u2014 reconnecting to server\u2026 keep this screen open.');}
+    mpStatus('Connection lost \u2014 reconnecting to server\u2026 keep this screen open.');
+   else mpRefreshConnStatus();}
   client.on('close',down);
   client.on('offline',down);
   client.on('error',function(){
@@ -2770,6 +2861,21 @@ function mpHandleEnvelope(d){
   if(keys.length>400)keys.slice(0,200).forEach(function(k){
    delete mpSeenMsgs[k];});}
  if(d._except&&mpMyId&&d._except===mpMyId)return;
+ if(d.t==='hostAlive'){
+  /* retained/live host presence (see mpPublishPresence) */
+  var age=Date.now()-(+d.ts||0);
+  var fresh=age>-5000&&age<12000;
+  if(mpIsHost){
+   /* another live host already owns this code: probe must move
+      us to a fresh code before the room goes live */
+   if(fresh&&!mpRoomLive)mpProbeCollision=true;
+   return;}
+  if(fresh){
+   var firstSeen=!mpLastHostSeenAt;
+   mpLastHostSeenAt=performance.now();
+   if(!mpMyId){mpSendJoin(); /* host is on a shared broker: go */
+    if(firstSeen)mpRefreshConnStatus();}}
+  return;}
  if(mpIsHost){
   if(d.t==='hostProbe'){
    if(mpRoomLive)mpPublish({t:'hostPresent'},d._from,null);
@@ -2795,6 +2901,11 @@ function mpHandleEnvelope(d){
  if(mpHostClientId&&d._from!==mpHostClientId)return;
  if(d.t==='welcome'||d.t==='reject')mpHostClientId=d._from;
  lastMpMsgAt=performance.now();
+ if(d.t==='heartbeat'||d.t==='welcome'||d.t==='state')
+  mpLastHostSeenAt=lastMpMsgAt;
+ /* host heartbeat reached us but no welcome yet: answer with a
+    fresh join on all brokers right away, don't wait for the timer */
+ if(d.t==='heartbeat'&&!mpMyId)mpSendJoin();
  mpOnMessage(d,null);}
 var mpJoinTimer=null,mpJoinAttempt=0,mpLastAction=null,mpConnecting=false,
  mpCounting=false,mpStartResendUntil=0;
@@ -2982,6 +3093,9 @@ function mpResetTransport(){
  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
  if(mpConnectTimer){clearTimeout(mpConnectTimer);mpConnectTimer=null;}
  if(mpProbeTimer){clearTimeout(mpProbeTimer);mpProbeTimer=null;}
+ /* host leaving: wipe the retained presence on every broker so a
+    later room with the same code is never haunted by this host */
+ if(mpIsHost&&mpPresenceTopic)try{mpClearPresence();}catch(e){}
  mpSetConnecting(false);
  var clients=mpClients;mpClients=[];mpBrokerOk=0;
  clients.forEach(function(rec){
@@ -2991,7 +3105,8 @@ function mpResetTransport(){
  mpPlayers=[];mpMyId=null;mpSelectedTargetId=null;mpChipsKey='';
  mpOppJoined=false;mpMeReady=false;mpOppReady=false;
  mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;mpMatchEnded=false;
- mpRoomLive=false;mpHostClientId='';mpTopic='';mpSeenMsgs={};
+ mpRoomLive=false;mpHostClientId='';mpTopic='';mpPresenceTopic='';
+ mpLastHostSeenAt=0;mpSeenMsgs={};
  mpProbeCollision=false;
  oppSignature=null;oppVerified=false;allPeople=[];lastCandidates=[];
  lastOppBox=null;personBox=null;personSmooth=null;
@@ -3025,7 +3140,8 @@ function mpHostAcceptGuest(clientId,d){
  var pl=mpNewPlayer(id,name,false);
  pl.token=token;pl.lastMsgAt=performance.now();
  mpPlayers.push(pl);
- mpStatus(name+' joined \u2014 '+mpPlayers.length+'/4 players. Everyone tap READY.');
+ mpStatus(name+' joined \u2713 ('+mpBrokerCount()+' servers) \u2014 '+
+  mpPlayers.length+'/4 players. Everyone tap READY.');
  mpPublish({t:'welcome',id:id,hostId:mpClientId,
   players:mpSerializePlayers(),inMatch:mpInMatch},token,null);
  mpBroadcastState();mpSyncLegacy();mpLobbyUi();
@@ -3069,6 +3185,7 @@ function mpCreateRoomNow(){
  var me=mpNewPlayer('p0',mpMyName,true);
  me.token=mpEnsureClientId();mpPlayers=[me];
  mpCode=mpGenCode();mpTopic=mpTopicFor(mpCode);
+ mpPresenceTopic=mpPresenceTopicFor(mpCode);
  mpSetConnecting(true);
  mpStatus('Connecting to server\u2026');
  mpConnectBrokers(function(){mpHostProbe();});
@@ -3092,19 +3209,22 @@ function mpHostProbe(){
   if(!mpIsHost||mpRoomLive)return;
   if(mpProbeCollision&&mpCreateTries<6){
    mpCreateTries++;
-   var oldTopic=mpTopic;
+   var oldTopic=mpTopic,oldPres=mpPresenceTopic;
    mpCode=mpGenCode();mpTopic=mpTopicFor(mpCode);
+   mpPresenceTopic=mpPresenceTopicFor(mpCode);
    mpClients.forEach(function(rec){
     if(rec.connected){
-     try{rec.client.unsubscribe(oldTopic);
-      rec.client.subscribe(mpTopic,{qos:1});}catch(e){}}});
+     try{rec.client.unsubscribe(oldTopic);}catch(e){}
+     try{rec.client.unsubscribe(oldPres);}catch(e){}
+     mpSubscribeAll(rec.client,mpGen);}});
    mpStatus('Connecting to server\u2026');
    mpHostProbe();return;}
   mpRoomLive=true;mpSetConnecting(false);
   if(mpConnectTimer){clearTimeout(mpConnectTimer);mpConnectTimer=null;}
   lastMpMsgAt=performance.now();
+  mpPublishPresence(); /* retained host-alive on all brokers */
   mpShowLobby();
-  mpStatus('Connected \u2713 Room '+mpCode+' ready \u2014 share this code with up to 3 friends (2\u20134 players). Keep this screen open.');
+  mpStatus(mpConnLabel()+' Room '+mpCode+' ready \u2014 share this code with up to 3 friends (2\u20134 players). Waiting for players to join\u2026');
  },1300);}
 function mpJoinRoom(){
  var code=(document.getElementById('mpCode').value||'')
@@ -3118,6 +3238,8 @@ function mpJoinRoomNow(code){
  mpResetTransport();mpIsHost=false;mpCode=code;
  mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
  mpEnsureClientId();mpTopic=mpTopicFor(code);
+ mpPresenceTopic=mpPresenceTopicFor(code);
+ mpJoinStartedAt=Date.now();
  mpSetConnecting(true);
  mpStatus('Connecting to server\u2026');
  mpConnectBrokers(function(){
@@ -3125,23 +3247,42 @@ function mpJoinRoomNow(code){
   mpSetConnecting(false);
   lastMpMsgAt=performance.now();
   mpShowLobby();
-  mpStatus('Connected \u2713 waiting for host\u2026 joining room '+code+'. Keep both phones on this screen.');
+  mpStatus(mpConnLabel()+' waiting for host\u2026 joining room '+
+   code+'. Keep both phones on this screen.');
   mpSendJoin();});
  setTimeout(function(){
   if(!mpIsHost&&!mpMyId&&mpBrokerOk===0&&mpConnecting)
    mpStatus('Connecting to server\u2026 still trying other servers, keep this screen open.');},6000);
- /* join is re-sent every 1.5s by the heartbeat until welcome;
-    20s with no welcome = no host on that code (or no server) */
- mpJoinTimer=setTimeout(function(){
-  if(mpMyId)return;
+ /* Join is re-sent every heartbeat (1.5s), on every broker
+    connect/subscribe, and whenever host presence/heartbeat is
+    seen — never one-shot. Do NOT give up at 20s: a host socket
+    that silently died needs a keepalive cycle to reconnect, and
+    a slow broker path may only come up late. Keep trying 45s,
+    or 90s while the host is visibly alive on a shared broker. */
+ var warned=false;
+ var joinCheck=function(){
+  if(mpMyId||mpIsHost)return;
+  var elapsed=Date.now()-mpJoinStartedAt;
+  var hostRecent=mpLastHostSeenAt&&
+   (performance.now()-mpLastHostSeenAt<8000);
+  if(elapsed<45000||(hostRecent&&elapsed<90000)){
+   if(hostRecent)mpRefreshConnStatus();
+   else if(!warned&&elapsed>=20000){warned=true;
+    mpStatus(mpConnLabel()+' no host seen yet for room '+code+
+     ' \u2014 still trying\u2026 Make sure your friend tapped '+
+     'CREATE ROOM and is still on the code screen.');}
+   mpJoinTimer=setTimeout(joinCheck,5000);return;}
   var msg=mpBrokerOk===0?
    'Could not connect to the server. Check internet on this phone, then RETRY.':
-   'Connected \u2713 but no host answered for room '+code+'. Make sure your friend tapped CREATE ROOM and is still on the code screen, check the code, then RETRY.';
+   mpConnLabel()+' but no host answered for room '+code+
+   '. Make sure your friend tapped CREATE ROOM and is still on '+
+   'the code screen, check the code, then RETRY.';
   mpResetTransport();
   document.getElementById('lobbyScreen').classList.add('hidden');
   stage.classList.add('pregame');
   document.getElementById('startScreen').classList.remove('hidden');
-  setModeUi(true);mpFail(msg,'join');layout();},20000);}
+  setModeUi(true);mpFail(msg,'join');layout();};
+ mpJoinTimer=setTimeout(joinCheck,20000);}
 bindTap(document.getElementById('createRoomBtn'),function(){
  mpResetReadyIntent();mpCreateTries=0;mpEnsureCameraThen(mpCreateRoom);});
 bindTap(document.getElementById('joinRoomBtn'),function(){
@@ -3682,8 +3823,9 @@ function mpOnMessage(d,fromId){
   mpMyId=String(d.id);
   mpApplyPlayers(d.players);
   if(mpReadySeq>0&&!mpReadyAcked())mpSendReady();
-  mpStatus('Joined \u2713 Room '+mpCode+' \u2014 '+
-   mpPlayers.length+'/4 players. Everyone tap READY.');
+  mpStatus('Joined \u2713 ('+mpBrokerCount()+' servers) Room '+
+   mpCode+' \u2014 '+mpPlayers.length+
+   '/4 players. Everyone tap READY.');
   mpShowLobby();mpLobbyUi();
  }else if(d.t==='readyAck'){
   var aseq=+d.seq||0;
@@ -4089,6 +4231,7 @@ setInterval(function(){
  var inLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
  if(mpIsHost){
   mpBroadcast({t:'heartbeat'},null);
+  mpPublishPresence(); /* retained host-alive, fresh ts, all brokers */
   if(mpPlayers.length>1)mpBroadcastState();
   /* lobby guest silent >9s: drop them so the room can start */
   if(inLobby)mpPlayers.slice().forEach(function(pl){
@@ -4186,6 +4329,9 @@ if(isTest){
    spectateVisible:!document.getElementById('spectateBanner').hidden,
    meReady:mpMeReady,oppReady:mpOppReady,oppJoined:mpOppJoined,
    mqttLib:typeof mqtt!=='undefined',brokers:mpBrokerOk,
+   brokerUrls:mpClients.map(function(r){
+    return r.url+(r.connected?' [on]':' [off]');}),
+   presenceTopic:mpPresenceTopic,hostSeen:!!mpLastHostSeenAt,
    clientId:mpClientId,roomLive:mpRoomLive,detState:detState,
    enemies:enemies.length,
    person:personSmooth?{x:Math.round(personSmooth.x),y:Math.round(personSmooth.y),
@@ -4266,7 +4412,8 @@ if(isTest){
   mpSent:function(){return mpSentLog.slice();},
   mpTransportSetup:function(role){
    mpResetTransport();mpFake=false;mpCode='TEST';
-   mpTopic=mpTopicFor('TEST');mpRoomLive=true;
+   mpTopic=mpTopicFor('TEST');
+   mpPresenceTopic=mpPresenceTopicFor('TEST');mpRoomLive=true;
    mpEnsureClientId();mpSentLog=[];mpSeenMsgs={};
    if(role==='host'){mpIsHost=true;mpMyId='p0';mpMyName='PLAYER 1';
     var me=mpNewPlayer('p0','PLAYER 1',true);
