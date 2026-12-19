@@ -137,6 +137,44 @@
     text-shadow:0 1px 4px #000}
   #mpDetectHud[hidden]{display:none}
   #mpDetectHud.detected{color:#37e08b;border-color:rgba(55,224,139,.85)}
+  #mpDetectHud.provisional{color:#ffd60a;border-color:rgba(255,214,10,.85)}
+  /* locked-opponent direction hint (last seen side, camera only) */
+  #oppDirHud{position:absolute;top:calc(86px + var(--sa-t,0px));left:50%;
+    transform:translateX(-50%);z-index:9;pointer-events:none;white-space:nowrap;
+    padding:4px 16px;border-radius:15px;background:rgba(0,0,0,.58);
+    border:1.5px solid rgba(255,210,90,.7);color:#ffe9b0;
+    font-family:Oswald,sans-serif;font-size:15px;font-weight:700;letter-spacing:1.6px;
+    text-shadow:0 1px 4px #000}
+  #oppDirHud[hidden]{display:none}
+  #lockOppBtn{position:absolute;bottom:calc(4% + var(--sa-b,0px));left:50%;
+    transform:translateX(-50%);z-index:11;min-height:48px;padding:8px 26px;
+    border-radius:26px;border:2px solid rgba(255,214,10,.9);
+    background:rgba(60,44,0,.62);color:#ffe9b0;backdrop-filter:blur(1px);
+    font-family:Oswald,sans-serif;font-size:16px;font-weight:700;letter-spacing:2px;
+    text-shadow:0 1px 4px #000;touch-action:none}
+  #lockOppBtn[hidden]{display:none}
+  #lockOppBtn.locked{border-color:rgba(55,224,139,.9);color:#9fe8b4;
+    background:rgba(6,46,26,.62)}
+  #lockOppBtn:active{transform:translateX(-50%) scale(.95)}
+  #lowHpWarn{position:absolute;top:calc(118px + var(--sa-t,0px));left:50%;
+    transform:translateX(-50%);z-index:9;pointer-events:none;white-space:nowrap;
+    padding:4px 18px;border-radius:15px;background:rgba(120,0,0,.72);
+    border:2px solid #ff453a;color:#fff;font-family:Oswald,sans-serif;
+    font-size:17px;font-weight:700;letter-spacing:3px;text-shadow:0 1px 4px #000;
+    animation:lowHpPulse .55s ease-in-out infinite}
+  #lowHpWarn[hidden]{display:none}
+  @keyframes lowHpPulse{0%,100%{opacity:.65}50%{opacity:1}}
+  @media (prefers-reduced-motion:reduce){#lowHpWarn{animation:none}}
+  /* multiplayer: both HP bars big and readable, with numbers */
+  #stage.mpMode #hud{font-size:15px}
+  #stage.mpMode #hpBarWrap{width:150px;height:12px;border-radius:6px}
+  #stage.mpMode #oppHud{width:min(400px,52vw);font-size:16px}
+  #stage.mpMode #oppBarWrap{height:15px;border-radius:8px}
+  #hitmarker.mpBig{width:58px;height:58px}
+  #hitmarker.mpBig span:nth-child(1),#hitmarker.mpBig span:nth-child(2){width:4px;height:17px}
+  #hitmarker.mpBig span:nth-child(3),#hitmarker.mpBig span:nth-child(4){height:4px;width:17px}
+  #hitmarker.mpBig.head{width:72px;height:72px}
+  .lobbyCard.ready{border-color:rgba(55,224,139,.9);background:rgba(20,90,50,.35)}
 
   /* ===== FIRE BUTTONS (semi-transparent, both sides) ===== */
   .fireBtn{
@@ -231,7 +269,8 @@
   #stage.pregame #hitmarker,#stage.pregame #rifleWrap,#stage.pregame #waveToast,
   #stage.pregame #reloadBarWrap,#stage.pregame #muzzleBloom,
   #stage.pregame #oppHud,#stage.pregame #mpScanHint,
-  #stage.pregame #mpDetectHud{display:none!important}
+  #stage.pregame #mpDetectHud,#stage.pregame #oppDirHud,
+  #stage.pregame #lockOppBtn,#stage.pregame #lowHpWarn{display:none!important}
   #desktopGate{background:#070b09}
 
   /* stage is always logical landscape: size overlay type by stage height */
@@ -449,10 +488,13 @@
     <div class="row"><span class="ammo" id="ammo">60<span style="opacity:.65;font-size:13px"> / 60</span></span></div>
   </div>
   <div id="waveToast">WAVE 1</div>
-  <div id="oppHud" hidden><span id="oppName">OPPONENT</span> · <span id="oppHpNum">500</span> HP
+  <div id="oppHud" hidden><span id="oppName">OPPONENT</span> · HP <span id="oppHpNum">500</span> / 500
     <div id="oppBarWrap"><div id="oppBar"></div></div></div>
   <div id="mpScanHint" hidden>Move your phone — bring your opponent onto the crosshair<small>Crosshair turns red on them, then hold FIRE</small></div>
   <div id="mpDetectHud" hidden>○ NO PLAYER</div>
+  <div id="oppDirHud" hidden>LOCK OPPONENT TO TRACK ONLY THEM</div>
+  <div id="lowHpWarn" hidden>⚠ LOW HP</div>
+  <button id="lockOppBtn" type="button" hidden>🎯 LOCK OPPONENT</button>
 
   <div id="topBtns">
     <button class="miniBtn" id="flipBtn" type="button" aria-label="Flip view" title="Flip view">⇅</button>
@@ -518,7 +560,7 @@
 
   <div class="overlay hidden" id="countScreen" style="background:rgba(0,0,0,.35);z-index:30">
     <div id="countNum">3</div>
-    <p class="sub">Move your phone to aim — opponent on the crosshair, crosshair red, then hold FIRE.</p>
+    <p class="sub">Point at your opponent and tap LOCK OPPONENT — only they will count, other people will not. Then move your phone to aim, crosshair red, hold FIRE.</p>
   </div>
 
   <div class="overlay hidden" id="overScreen">
@@ -1058,6 +1100,22 @@ function sndHit(){tone(.09,'sine',110,48,.6,0);noise(.07,'lowpass',700,.7,.4,0,.
 function sndKill(){tone(.15,'sine',92,40,.5,0);noise(.1,'lowpass',540,.7,.3,0,.3);
  tone(.11,'triangle',520,760,.09,.02);}
 function sndHurt(){tone(.18,'sine',90,42,.8,0);noise(.15,'lowpass',600,.7,.5,0,.3);}
+function sndMpHit(head){ /* loud, clear hit confirmation over the gun */
+ tone(.07,'square',head?2100:1500,head?1500:1000,.32,0);
+ tone(.13,'sine',head?180:130,50,.95,0);
+ noise(.08,'bandpass',head?3200:2200,2,.55,0,.15);}
+function sndMpShotBoost(){ /* extra crack layer, multiplayer only */
+ noise(.05,'highpass',2400,.6,.85,0,.25);
+ tone(.12,'sine',190,46,.8,0);}
+function sndLock(){tone(.09,'square',880,880,.22,0);
+ tone(.14,'square',1320,1320,.22,.09);}
+function sndVictory(){[523,659,784,1046].forEach(function(f,i){
+ tone(.28,'triangle',f,f,.42,i*.16);tone(.28,'sine',f/2,f/2,.3,i*.16);});
+ noise(.35,'bandpass',5000,1,.12,.1,.4);}
+function sndDefeat(){[392,330,262,196].forEach(function(f,i){
+ tone(.32,'triangle',f,f*.94,.36,i*.2);});}
+function sndLowHp(){tone(.11,'sine',98,98,.55,0);
+ tone(.11,'sine',98,98,.45,.16);}
 function sndEmpty(){noise(.03,'bandpass',2600,5,.3,0,0);}
 function sndStep(){noise(.05,'lowpass',420,.7,.10,0,.1);}
 function sndReload(){noise(.05,'bandpass',1800,3,.4,0,.15);noise(.06,'lowpass',500,.8,.45,.22,.1);
@@ -1278,7 +1336,7 @@ setTimeout(function(){try{ensureMusicEl();}catch(e){}},900); /* pre-render loop 
 
 /* ---------- HUD ---------- */
 function updateHUD(){
- hpNum.textContent=Math.max(0,Math.ceil(hp));
+ hpNum.textContent=Math.max(0,Math.ceil(hp))+(mode==='mp'?' / '+maxHp:'');
  var hpFrac=clamp(hp/maxHp,0,1);
  hpBar.style.width=(hpFrac*100)+'%';
  hpBar.style.background=hpFrac>.5?'linear-gradient(90deg,#37e08b,#8dff57)':
@@ -1925,7 +1983,7 @@ function draw(){
    ctx.fillStyle='#d8a93c';ctx.fillRect(-2,-5,4,10);
    ctx.fillStyle='#8a6420';ctx.fillRect(-2,2,4,3);ctx.restore();}});
  popups.forEach(function(p){var k=1-p.t/p.life;
-  ctx.font='700 25px Oswald,sans-serif';ctx.textAlign='center';
+  ctx.font='700 '+(p.size||25)+'px Oswald,sans-serif';ctx.textAlign='center';
   ctx.fillStyle='rgba(0,0,0,'+(0.7*k)+')';ctx.fillText(p.txt,p.x+1.5,p.y+1.5);
   ctx.fillStyle='rgba(255,226,120,'+k+')';ctx.fillText(p.txt,p.x,p.y);});
  if(mode!=='mp'&&lockTarget&&lockTarget.state!=='dead'&&Math.abs(lockTarget.rel)>=48){
@@ -2320,7 +2378,10 @@ document.addEventListener('gesturestart',function(e){e.preventDefault();});
 
 /* ---------- start: camera mandatory ---------- */
 function resetGame(){
- mode='solo';maxHp=100;
+ mode='solo';maxHp=100;stage.classList.remove('mpMode');
+ document.getElementById('oppDirHud').hidden=true;
+ document.getElementById('lockOppBtn').hidden=true;
+ document.getElementById('lowHpWarn').hidden=true;
  document.getElementById('oppHud').hidden=true;
  document.getElementById('mpScanHint').hidden=true;
  document.getElementById('mpDetectHud').hidden=true;
@@ -2444,20 +2505,73 @@ var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
  lastMpSend=0,lastMpMsgAt=0,mpFake=false,
  mpMatchStartedAt=0,personEverDetected=false;
 var MP_HP=500;
-/* ICE: Google STUN + free public TURN relay (openrelay). STUN alone
-   cannot cross many home/mobile NATs — that left guests stuck on
-   "Joining room…" forever when the direct path failed. TURN relays
-   the tiny game data so join works across different networks. */
-var MP_ICE={iceTransportPolicy:'all',iceServers:[
- {urls:'stun:stun.l.google.com:19302'},
- {urls:'stun:stun1.l.google.com:19302'},
- {urls:'stun:stun2.l.google.com:19302'},
- {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
- {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
- {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'},
- {urls:'turns:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}
-]};
-var mpJoinTimer=null,mpJoinAttempt=0,mpLastAction=null,mpConnecting=false;
+/* ICE — ROOT CAUSE of "room code ke baad connect nahi ho raha":
+   the old TURN host openrelay.metered.ca is DEAD (its DNS now points
+   at the parked documentation address 192.0.2.1) and its static
+   openrelayproject/openrelayproject login is retired, so no relay
+   candidate ever arrived and joins that needed a relay (iOS, mobile
+   data, strict NAT) hung until the short guest timeout killed them.
+   Metered's documented no-signup endpoint is now
+   staticauth.openrelay.metered.ca (real DNS), which uses the coturn
+   static-auth-secret scheme: username="<expiry>:arstrike",
+   credential=base64(HMAC-SHA1("openrelayprojectsecret", username)).
+   We mint a fresh credential for every peer. STUN floor is widened
+   (Google + Cloudflare + Twilio + Nextcloud, all DNS-verified) so a
+   direct/srflx path is found even if the relay is unreachable; dead
+   TURN entries are gone so ICE gathering is never stalled by them. */
+function mpSha1Bytes(bytes){
+ var ml=bytes.length,words=[],i;
+ for(i=0;i<ml;i++)words[i>>2]=(words[i>>2]||0)|(bytes[i]<<(24-(i%4)*8));
+ words[ml>>2]=(words[ml>>2]||0)|(0x80<<(24-(ml%4)*8));
+ var total=((ml+9+63)>>6)<<4;
+ words[total-1]=ml*8;
+ var h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;
+ function rol(x,n){return (x<<n)|(x>>>(32-n));}
+ for(var b=0;b<total;b+=16){
+  var w=words.slice(b,b+16);
+  for(i=16;i<80;i++)w[i]=rol(w[i-3]^w[i-8]^w[i-14]^w[i-16],1);
+  var a=h0,bb=h1,c=h2,d=h3,e=h4;
+  for(i=0;i<80;i++){
+   var f,k;
+   if(i<20){f=(bb&c)|((~bb)&d);k=0x5A827999;}
+   else if(i<40){f=bb^c^d;k=0x6ED9EBA1;}
+   else if(i<60){f=(bb&c)|(bb&d)|(c&d);k=0x8F1BBCDC;}
+   else{f=bb^c^d;k=0xCA62C1D6;}
+   var tmp=(rol(a,5)+f+e+k+(w[i]|0))|0;
+   e=d;d=c;c=rol(bb,30);bb=a;a=tmp;}
+  h0=(h0+a)|0;h1=(h1+bb)|0;h2=(h2+c)|0;h3=(h3+d)|0;h4=(h4+e)|0;}
+ var out=[];
+ [h0,h1,h2,h3,h4].forEach(function(h){
+  out.push((h>>>24)&255,(h>>>16)&255,(h>>>8)&255,h&255);});
+ return out;}
+function mpHmacSha1Base64(secret,msg){
+ function bytesOf(s){var r=[];for(var i=0;i<s.length;i++)
+  r.push(s.charCodeAt(i)&255);return r;}
+ var key=bytesOf(secret);
+ if(key.length>64)key=mpSha1Bytes(key);
+ while(key.length<64)key.push(0);
+ var ipad=key.map(function(x){return x^0x36;}),
+     opad=key.map(function(x){return x^0x5c;});
+ var digest=mpSha1Bytes(opad.concat(mpSha1Bytes(ipad.concat(bytesOf(msg)))));
+ var bin='';digest.forEach(function(x){bin+=String.fromCharCode(x);});
+ return btoa(bin);}
+function mpIceConfig(){
+ var user=(Math.floor(Date.now()/1000)+86400)+':arstrike';
+ var cred=mpHmacSha1Base64('openrelayprojectsecret',user);
+ return{iceTransportPolicy:'all',iceCandidatePoolSize:4,iceServers:[
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'},
+  {urls:'stun:stun2.l.google.com:19302'},
+  {urls:'stun:stun.cloudflare.com:3478'},
+  {urls:'stun:global.stun.twilio.com:3478'},
+  {urls:'stun:stun.nextcloud.com:443'},
+  {urls:'turn:staticauth.openrelay.metered.ca:80',username:user,credential:cred},
+  {urls:'turn:staticauth.openrelay.metered.ca:443',username:user,credential:cred},
+  {urls:'turn:staticauth.openrelay.metered.ca:443?transport=tcp',username:user,credential:cred},
+  {urls:'turns:staticauth.openrelay.metered.ca:443?transport=tcp',username:user,credential:cred}
+ ]};}
+var mpJoinTimer=null,mpJoinAttempt=0,mpLastAction=null,mpConnecting=false,
+ mpCounting=false,mpStartResendUntil=0;
 function mpSetConnecting(on){
  mpConnecting=on;
  ['createRoomBtn','joinRoomBtn'].forEach(function(id){
@@ -2482,11 +2596,15 @@ function mpWatchIce(conn,onFail){
  try{
   var pc=conn&&conn.peerConnection;if(!pc)return;
   pc.addEventListener('iceconnectionstatechange',function(){
+   if(mpConn!==conn)return; /* stale attempt: never touch the live one */
    var st=pc.iceConnectionState;
    if(st==='checking'&&mpConnecting)
-    mpStatus('Finding room '+mpCode+'… connecting to your friend…');
+    mpStatus('Step 3/3: room found ✓ — connecting to your friend'+
+     (mpIsHost?'':' (try '+mpJoinAttempt+'/3)')+'… keep both phones on this screen.');
    else if((st==='connected'||st==='completed')&&mpConnecting)
-    mpStatus('Connected! Opening room…');
+    mpStatus('Connected ✓ Opening room…');
+   else if(st==='disconnected'&&mpConnecting)
+    mpStatus('Connection wobbling… still trying, keep both phones on this screen.');
    else if(st==='failed'&&mpConnecting&&onFail)onFail();
   });
  }catch(e){}}
@@ -2505,13 +2623,14 @@ function setModeUi(mp){
     multiplayer too, so no solo soldier can leak onto those screens */
  if(mp){mode='mp';enemies=[];lockTarget=null;lockLabel='';}
  else if(!mpInMatch){mode='solo';enemies=[];lockTarget=null;lockLabel='';}
+ stage.classList.toggle('mpMode',mp);
  document.getElementById('modeSoloBtn').className=mp?'':'on';
  document.getElementById('modeMpBtn').className=mp?'on':'';
  document.getElementById('mpPanel').hidden=!mp;
  startBtn.style.display=mp?'none':'';
  var sf=document.getElementById('startSafety');
  if(sf)sf.textContent=mp?
-  '⚠ Safe open area only. Player detection runs on your phone — camera video is never uploaded.':
+  '⚠ Safe open area only. Tap LOCK OPPONENT on your opponent — only they count. Detection runs on your phone; video is never uploaded.':
   '⚠ Safe open area only — never aim at real people.';
  if(!mp)mpStatus('Create a room and share the code, or join with a friend\'s code.');
  else ensurePersonDetection(); /* lazy: only multiplayer loads the model */
@@ -2534,43 +2653,60 @@ function mpResetPeer(){
  if(mpConn){try{mpConn.close();}catch(e){}mpConn=null;}
  if(mpPeer){try{mpPeer.destroy();}catch(e){}mpPeer=null;}
  mpOppJoined=false;mpMeReady=false;mpOppReady=false;
- mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;}
+ mpRematchMe=false;mpRematchOpp=false;mpInMatch=false;
+ oppSignature=null;oppVerified=false;allPeople=[];lastCandidates=[];
+ lastOppBox=null;personBox=null;personSmooth=null;}
 function mpWireConn(conn){
+ /* Replace any stale half-open connection. CRITICAL: every handler
+    below ignores events from a connection that is no longer the
+    live mpConn — a guest auto-retry creates a fresh peer, and the
+    OLD connection's late close/error used to null the NEW one,
+    stranding the lobby on WAITING forever. */
+ if(mpConn&&mpConn!==conn){try{mpConn.close();}catch(e){}}
  mpConn=conn;
  conn.on('open',function(){
+  if(mpConn!==conn)return;
   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
   mpSetConnecting(false);
-  mpStatus('Connected!');
+  mpStatus('Connected ✓ Both players tap READY.');
   lastMpMsgAt=performance.now();
   mpSend({t:'hello',name:mpMyName});
   if(!mpIsHost)mpShowLobby();
   mpLobbyUi();});
- conn.on('data',function(d){lastMpMsgAt=performance.now();mpOnMessage(d);});
- conn.on('close',function(){mpOnDisconnect();});
- conn.on('error',function(){mpOnDisconnect();});}
+ conn.on('data',function(d){
+  if(mpConn!==conn)return;
+  lastMpMsgAt=performance.now();mpOnMessage(d);});
+ conn.on('close',function(){if(mpConn===conn)mpOnDisconnect();});
+ conn.on('error',function(){if(mpConn===conn)mpOnDisconnect();});}
 function mpCreateRoom(){
  if(typeof Peer==='undefined'){
   mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','create');return;}
  mpResetPeer();mpIsHost=true;mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
  mpCode=mpGenCode();mpCreateTries++;
  mpSetConnecting(true);
- mpStatus('Connecting to server…');
+ mpStatus('Step 1/2: connecting to server…');
  var peer;
- try{peer=new Peer('ar-strike-'+mpCode.toLowerCase(),{config:MP_ICE,debug:0});}
+ try{peer=new Peer('ar-strike-'+mpCode.toLowerCase(),
+  {config:mpIceConfig(),debug:0,pingInterval:5000});}
  catch(e){mpFail('Could not create room. Tap RETRY.','create');return;}
  mpPeer=peer;
- /* never hang on "Creating room…": 12s and we offer RETRY */
+ /* never hang on "Creating room…": 20s and we offer RETRY */
  mpJoinTimer=setTimeout(function(){
   if(mpPeer===peer&&!peer.open)
    mpFail('Room creation timed out. Check internet on this phone, then RETRY.','create');
- },12000);
+ },20000);
  peer.on('open',function(){
+  if(mpPeer!==peer)return;
   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
   mpSetConnecting(false);
   mpShowLobby();
-  mpStatus('Room ready — share code '+mpCode+' with your friend. Keep this screen open.');});
+  mpStatus('Step 2/2: room ready ✓ — share code '+mpCode+' with your friend. Keep this screen open.');});
  peer.on('connection',function(conn){
-  if(mpConn&&mpConn.open){try{conn.close();}catch(e){}return;}
+  if(mpPeer!==peer)return;
+  /* only a joined opponent blocks a new connection; a stale
+     half-open attempt (guest auto-retry) is replaced, not kept */
+  if(mpConn&&mpConn.open&&mpOppJoined){try{conn.close();}catch(e){}return;}
+  mpOppJoined=false;mpOppReady=false;
   mpStatus('Your friend is connecting…');
   mpWireConn(conn);mpWatchIce(conn,null);});
  peer.on('error',function(err){
@@ -2594,7 +2730,8 @@ function mpCreateRoom(){
 function mpJoinRoom(){
  if(typeof Peer==='undefined'){
   mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','join');return;}
- var code=(document.getElementById('mpCode').value||'').trim().toUpperCase();
+ var code=(document.getElementById('mpCode').value||'')
+  .toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(code.length!==4){mpStatus('Enter the 4-character room code first.');return;}
  mpJoinAttempt=0;
  mpJoinAttemptRun(code);}
@@ -2603,42 +2740,44 @@ function mpJoinAttemptRun(code){
  if(mpJoinAttempt===0){mpWins=0;mpOppWins=0;}
  mpJoinAttempt++;
  mpSetConnecting(true);
- mpStatus('Connecting to server…');
+ mpStatus('Step 1/3: connecting to server (try '+mpJoinAttempt+'/3)…');
  var peer,settled=false;
- try{peer=new Peer({config:MP_ICE,debug:0});}
+ try{peer=new Peer({config:mpIceConfig(),debug:0,pingInterval:5000});}
  catch(e){mpFail('Could not join. Tap RETRY.','join');return;}
  mpPeer=peer;
  function attemptFailed(reason){
   if(settled||mpPeer!==peer)return;settled=true;
   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
-  if(mpJoinAttempt<2){
-   /* one automatic retry with a fresh peer before bothering the player */
-   mpStatus('Still connecting to room '+code+'… retrying…');
+  if(mpJoinAttempt<3){
+   /* automatic retry with a FRESH peer (fresh ICE gathering and a
+      fresh TURN credential) before bothering the player */
+   mpStatus('Still connecting to room '+code+'… automatic retry '+
+    (mpJoinAttempt+1)+'/3, keep both phones on this screen…');
    setTimeout(function(){if(mpConnecting)mpJoinAttemptRun(code);},600);
   }else{
-   mpFail(reason||('Could not join room '+code+'. Make sure your friend created the room and is still on the code screen, both phones have internet, then RETRY.'),'join');
+   mpFail(reason||('Could not join room '+code+' after 3 tries. Make sure your friend created the room and is still on the code screen, both phones have internet (same Wi-Fi works best), then RETRY.'),'join');
   }}
- /* hard timeout per attempt (2 attempts ≈ 12s total) — no infinite
-    "Joining room…" ever again */
- mpJoinTimer=setTimeout(function(){attemptFailed();},6000);
+ /* Generous per-attempt timeout: ICE + relay allocation on mobile
+    networks regularly needs >4.5s (the old limit, which killed
+    healthy joins). 12s × 3 fresh attempts, then a clear error. */
+ mpJoinTimer=setTimeout(function(){attemptFailed();},12000);
  peer.on('open',function(){
   if(mpPeer!==peer||settled)return;
-  mpStatus('Finding room '+code+'…');
+  mpStatus('Step 2/3: finding room '+code+' (try '+mpJoinAttempt+'/3)…');
   var conn;
   try{conn=peer.connect('ar-strike-'+code.toLowerCase(),
    {reliable:true,serialization:'json'});}
   catch(e){attemptFailed();return;}
   mpWireConn(conn);
   mpWatchIce(conn,function(){attemptFailed();});
-  conn.on('open',function(){settled=true;});});
+  conn.on('open',function(){if(mpConn===conn)settled=true;});});
  peer.on('error',function(err){
+  if(mpPeer!==peer)return;
   var type=err&&err.type;
   if(settled&&mpConn&&mpConn.open)return;
-  if(type==='peer-unavailable'){
-   /* definitive: no such room — stop, explain, offer RETRY */
-   settled=true;
-   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
-   mpFail(mpPeerErrorText(type,false),'join');return;}
+  /* peer-unavailable is NOT always final: the host's signaling
+     socket may be mid-reconnect, so it goes through the same
+     3-try fresh-peer retry; only the last try reports not-found */
   attemptFailed(mpPeerErrorText(type,false));});
  peer.on('disconnected',function(){
   if(mpPeer===peer&&!peer.destroyed&&!settled){
@@ -2666,6 +2805,19 @@ function mpShowLobby(){
   'Connected. Both players tap READY — the host starts the match.';
  mpLobbyUi();layout();}
 function mpLobbyUi(){
+ var meCard=document.getElementById('lobbyMe').parentNode,
+     oppCard=document.getElementById('lobbyOpp').parentNode;
+ if(meCard)meCard.className='lobbyCard'+(mpMeReady?' ready':'');
+ if(oppCard)oppCard.className='lobbyCard'+(mpOppReady?' ready':'');
+ var hint=document.getElementById('lobbyHint');
+ if(hint)hint.textContent=!mpOppJoined?
+  (mpIsHost?'Share code '+mpCode+' with your friend. Waiting for them to join…':
+            'Waiting for the host…'):
+  (mpMeReady&&mpOppReady?(mpIsHost?'Both ready ✓ Tap START MATCH!':
+            'Both ready ✓ Host will start the match…'):
+   mpMeReady?'You are ready ✓ Waiting for '+(mpOppName||'opponent')+'…':
+   mpOppReady?(mpOppName||'Opponent')+' is ready ✓ Tap READY!':
+   'Both players tap READY. In the match, tap LOCK OPPONENT on your opponent — only they will count.');
  document.getElementById('lobbyMe').textContent=mpMyName+(mpIsHost?' (HOST)':'');
  var me=document.getElementById('lobbyMeSt');
  me.textContent=mpMeReady?'✓ READY':'NOT READY';
@@ -2680,16 +2832,22 @@ function mpLobbyUi(){
  var sb=document.getElementById('startMatchBtn');
  var canStart=mpIsHost&&mpOppJoined&&mpMeReady&&mpOppReady;
  sb.disabled=!canStart;sb.style.opacity=canStart?'1':'.45';
+ sb.textContent=canStart?'▶ START MATCH':
+  (!mpOppJoined?'WAITING FOR FRIEND…':'WAITING FOR READY…');
  sb.style.display=mpIsHost?'':'none';}
+document.getElementById('lockOppBtn').addEventListener('click',function(){
+ unlockAudio(false);lockOpponent();});
 document.getElementById('readyBtn').addEventListener('click',function(){
  unlockAudio(false);mpMeReady=!mpMeReady;
  mpSend({t:'ready',ready:mpMeReady});mpLobbyUi();});
 document.getElementById('startMatchBtn').addEventListener('click',function(){
  if(!mpIsHost||!mpOppJoined||!mpMeReady||!mpOppReady)return;
- unlockAudio(false);mpSend({t:'start'});mpCountdown();});
+ unlockAudio(false);mpSend({t:'start'});
+ mpStartResendUntil=performance.now()+6000;mpCountdown();});
 document.getElementById('leaveLobbyBtn').addEventListener('click',function(){mpLeave();});
 bindFlip(document.getElementById('flipBtnLobby'));
 function mpCountdown(){
+ if(mpCounting||mpInMatch)return;mpCounting=true;
  mode='mp';enemies=[];lockTarget=null;lockLabel='';
  document.getElementById('lobbyScreen').classList.add('hidden');
  document.getElementById('overScreen').classList.add('hidden');
@@ -2701,7 +2859,8 @@ function mpCountdown(){
   if(n>0){num.textContent=n;try{tone(.15,'square',660,660,.25,0);}catch(e){}}
   else if(n===0){num.textContent='GO!';
    try{tone(.3,'square',990,990,.3,0);}catch(e){}}
-  else{clearInterval(iv);cs.classList.add('hidden');mpBeginMatch();}
+  else{clearInterval(iv);cs.classList.add('hidden');
+   mpCounting=false;mpBeginMatch();}
  },750);}
 function mpBeginMatch(){
  mode='mp';maxHp=MP_HP;hp=MP_HP;ammo=MAG_SIZE;reserve=600;
@@ -2716,6 +2875,8 @@ function mpBeginMatch(){
     oppEntity now only tracks their HP for the HUD bar. */
  oppEntity={hp:MP_HP,state:'alive'};enemies=[];
  personBox=null;personSmooth=null;personSeenAt=0;personScore=0;
+ allPeople=[];lastCandidates=[];oppVerified=false;lastOppBox=null;
+ stage.classList.add('mpMode');
  mpMatchStartedAt=performance.now();personEverDetected=false;
  lastDetResultAt=0;mpHitFlashT=0;detRetryAt=0;
  crosshair.classList.remove('onTarget');
@@ -2731,6 +2892,7 @@ function mpBeginMatch(){
  startMusic();updateHUD();toast('FIGHT!');
  walkBtn.style.display='none'; /* you move for real; no walk button */
  ensurePersonDetection();
+ updateLockBtn();
  mpUpdateScanHint();}
 function personFresh(now){
  /* brackets/status only: keep the last box briefly between
@@ -2759,18 +2921,23 @@ function mpHitDecision(cx,cy,now,box,seenAt){
   reason:recent?'off-target':'no-person'};
 }
 function centerInPerson(now){
- /* crosshair red exactly when a shot right now would hit */
+ /* crosshair red exactly when a shot right now would hit: only the
+    LOCKED opponent counts — any other human never turns it red */
+ if(!oppVerified)return false;
  return mpHitDecision(W/2,H/2,now,personSmooth,personSeenAt).hit;}
 function mpUpdateScanHint(){
  var hint=document.getElementById('mpScanHint');
  if(!hint)return;
  if(!(playing&&mode==='mp'&&mpInMatch)){hint.hidden=true;return;}
  var now=performance.now();
- if(personFresh(now)){hint.hidden=true;return;}
+ if(oppVerified&&personFresh(now)){hint.hidden=true;return;}
  hint.hidden=false;
- if(detState==='ready')
-  hint.innerHTML='Move your phone — bring your opponent onto the crosshair'+
-   '<small>Crosshair turns red on them, then hold FIRE</small>';
+ if(detState==='ready'&&!oppSignature)
+  hint.innerHTML='Point at your opponent, tap LOCK OPPONENT'+
+   '<small>Only the locked player counts — other people will not</small>';
+ else if(detState==='ready')
+  hint.innerHTML='Find your locked opponent — other people do not count'+
+   '<small>Opponent on the crosshair, crosshair red, then hold FIRE</small>';
  else if(detState==='failed')
   hint.innerHTML='Player detection could not load — retrying…'+
    '<small>Check internet on this phone. Detection runs on your '+
@@ -2784,8 +2951,11 @@ function mpUpdateDetectHud(now){
  if(!(playing&&mode==='mp'&&mpInMatch)){el.hidden=true;return;}
  el.hidden=false;
  var txt,cls;
- if(personFresh(now)){txt='● PLAYER DETECTED';cls='detected';}
- else{txt='○ NO PLAYER';cls='';}
+ if(oppVerified&&personFresh(now)){txt='● OPPONENT LOCKED';cls='detected';}
+ else if(!oppSignature&&personFresh(now)){txt='◐ PERSON — TAP LOCK OPPONENT';cls='provisional';}
+ else if(allPeople.length&&now-(allPeople[0].seenAt||0)<1500){
+  txt='○ NOT PLAYER — FIND YOUR OPPONENT';cls='';}
+ else{txt=oppSignature?'○ OPPONENT NOT IN VIEW':'○ NO PLAYER';cls='';}
  if(el.textContent!==txt)el.textContent=txt;
  if(el.className!==cls)el.className=cls;}
 function mpUpdate(dt,now){
@@ -2806,7 +2976,14 @@ function mpUpdate(dt,now){
   if(now-personSeenAt>1200){personBox=null;personSmooth=null;}
  }
  crosshair.classList.toggle('onTarget',centerInPerson(now));
- mpUpdateScanHint();mpUpdateDetectHud(now);
+ if(now-personSeenAt>1500)allPeople=allPeople.filter(function(c){
+  return now-c.seenAt<1500;});
+ mpUpdateScanHint();mpUpdateDetectHud(now);mpUpdateDirHud(now);
+ updateLockBtn();
+ var lowWarn=document.getElementById('lowHpWarn');
+ if(lowWarn)lowWarn.hidden=!(hp>0&&hp<=maxHp*.3);
+ if(hp>0&&hp<=maxHp*.3&&now-lastLowHpBeepAt>1200){
+  lastLowHpBeepAt=now;sndLowHp();}
  /* detection must work for manual aim to register: if the model
     failed to load, retry it during the match; if inference stalls,
     unstick it and run again */
@@ -2820,33 +2997,43 @@ function mpUpdate(dt,now){
   mpSend({t:'pos',hp:Math.max(0,Math.ceil(hp))});}
  if(mpInMatch&&!mpFake&&now-lastMpMsgAt>7000)mpOnDisconnect();}
 function mpShootHit(cx,cy,now){
- mpSend({t:'shot'});
+ mpSend({t:'shot'});sndMpShotBoost();
  var e=oppEntity;if(!e||e.state==='dead')return;
  var dec=mpHitDecision(cx,cy,now,personSmooth,personSeenAt);
+ if(dec.hit&&!oppVerified)dec={hit:false,headshot:false,dmg:0,reason:'not-locked'};
  if(dec.hit){
   var dmg=dec.dmg,headshot=dec.headshot;
   e.hp=Math.max(0,e.hp-dmg);
   mpHitFlashT=.3; /* red flash over the opponent + HP bar */
   particles.push({type:'ring',x:W/2,y:H/2,vx:0,vy:0,r:6,life:.25,t:0});
-  sparks(W/2,H/2);blood(W/2,H/2,headshot?22:12,1);sndHit();
+  sparks(W/2,H/2);blood(W/2,H/2,headshot?22:12,1);sndMpHit(headshot);
   if(navigator.vibrate&&now-lastVibrateAt>190){lastVibrateAt=now;
    try{navigator.vibrate(22);}catch(err){}}
-  hitmarkT=.35;
-  hitmarker.className=e.hp<=0?'kill':(headshot?'head':'');
-  popups.push({x:W/2,y:H/2-52,
-   txt:'-'+dmg+(headshot?' HEADSHOT':' HIT'),t:0,life:.9});
+  hitmarkT=.45;
+  hitmarker.className=(e.hp<=0?'kill':(headshot?'head':''))+' mpBig';
+  popups.push({x:W/2,y:H/2-64,size:headshot?44:36,
+   txt:'-'+dmg+(headshot?' HEADSHOT!':' HIT'),t:0,life:1.0});
   mpSend({t:'hit',dmg:dmg,head:headshot});
   updateHUD();
   if(e.hp<=0){e.state='dead';mpEndMatch(true);}
  }else{
+  /* shooting a non-player / unlocked person: say so clearly */
+  var onSomeone=allPeople.some(function(c){
+   return now-c.seenAt<1000&&cx>=c.box.x&&cx<=c.box.x+c.box.w&&
+    cy>=c.box.y&&cy<=c.box.y+c.box.h;});
+  if(onSomeone&&now-lastNotPlayerPopupAt>800){
+   lastNotPlayerPopupAt=now;
+   popups.push({x:W/2,y:H/2-64,size:30,
+    txt:oppSignature?'✕ NOT PLAYER':'🎯 TAP LOCK OPPONENT FIRST',
+    t:0,life:1.0});}
   particles.push({type:'dust',x:cx,y:cy,vx:rand(-30,30),vy:rand(-55,-18),
    r:rand(5,10),life:rand(.35,.6),t:0});}}
 function mpTakeDamage(dmg,head){
  if(!playing||mode!=='mp')return;
  hp=Math.max(0,hp-dmg);lastHurtAt=performance.now();
  dmgT=1;sndHurt();shake=Math.min(1,shake+.7);
- popups.push({x:W/2,y:H/2-52,txt:'-'+dmg+(head?' HEADSHOT':' HIT'),
-  t:0,life:.9});
+ popups.push({x:W/2,y:H/2-64,size:head?44:36,
+  txt:'-'+dmg+(head?' HEADSHOT!':' HIT'),t:0,life:1.0});
  if(navigator.vibrate){try{navigator.vibrate(40);}catch(e){}}
  updateHUD();
  if(hp<=0){mpSend({t:'dead'});mpEndMatch(false);}}
@@ -2857,8 +3044,13 @@ function mpEndMatch(won,leftMsg){
  document.getElementById('oppHud').hidden=true;
  document.getElementById('mpScanHint').hidden=true;
  document.getElementById('mpDetectHud').hidden=true;
+ document.getElementById('oppDirHud').hidden=true;
+ document.getElementById('lockOppBtn').hidden=true;
+ document.getElementById('lowHpWarn').hidden=true;
  crosshair.classList.remove('onTarget');
  personBox=null;personSmooth=null;enemies=[];lockTarget=null;
+ allPeople=[];oppVerified=false;
+ if(!leftMsg){if(won)sndVictory();else sndDefeat();}
  if(oppEntity&&won){oppEntity.hp=0;oppEntity.state='dead';}
  if(won&&!leftMsg)mpWins++;else if(!won&&!leftMsg)mpOppWins++;
  score=mpWins;
@@ -2871,7 +3063,8 @@ function mpEndMatch(won,leftMsg){
   (won?'You tagged out '+(mpOppName||'your opponent')+'.':
         (mpOppName||'Opponent')+' tagged you out.');
  var rb=document.getElementById('restartBtn');
- rb.textContent='↻ PLAY AGAIN';rb.style.display=leftMsg?'none':'';
+ rb.textContent='↻ PLAY AGAIN';rb.disabled=false;rb.style.opacity='1';
+ rb.style.display=leftMsg?'none':'';
  document.getElementById('leaveBtn').style.display='';
  document.getElementById('overScreen').classList.remove('hidden');
  updateHUD();}
@@ -2879,14 +3072,18 @@ function mpRematch(){
  if(mpFake){mpCountdown();return;}
  mpRematchMe=true;
  document.getElementById('finalStats').textContent=
-  'Rematch requested — waiting for '+(mpOppName||'opponent')+'…';
+  'Rematch requested ✓ Waiting for '+(mpOppName||'opponent')+
+  ' to tap PLAY AGAIN…';
+ var rb=document.getElementById('restartBtn');
+ rb.textContent='↻ REMATCH ✓ WAITING…';rb.disabled=true;rb.style.opacity='.6';
  mpSend({t:'rematch'});
  mpMaybeRematch();}
 function mpMaybeRematch(){
  if(mpRematchMe&&mpRematchOpp){
   mpRematchMe=false;mpRematchOpp=false;
   mpMeReady=true;mpOppReady=true;
-  if(mpIsHost){mpSend({t:'start'});mpCountdown();}
+  if(mpIsHost){mpSend({t:'start'});
+   mpStartResendUntil=performance.now()+6000;mpCountdown();}
   /* guest waits for host 'start' */}}
 function mpOnDisconnect(){
  if(mpFake)return;
@@ -2900,6 +3097,7 @@ function mpOnDisconnect(){
  mpConn=null;}
 function mpLeave(){
  mpResetPeer();mpFake=false;mode='solo';maxHp=100;mpInMatch=false;
+ stage.classList.remove('mpMode');
  playing=false;firing=false;walkHold=false;stopMusic();
  document.getElementById('oppHud').hidden=true;
  document.getElementById('mpScanHint').hidden=true;
@@ -2919,15 +3117,16 @@ function mpOnMessage(d){
   var firstHello=!mpOppJoined;
   mpOppName=String(d.name||'OPPONENT').slice(0,12).toUpperCase();
   mpOppJoined=true;
-  if(firstHello){ /* reply once only: hello must never ping-pong */
-   mpSend({t:'hello',name:mpMyName});
-   mpSend({t:'ready',ready:mpMeReady});
-   mpStatus(mpOppName+' joined the room.');}
+  if(!d.ack){ /* answer every non-ack hello: if our first reply was
+    lost, their resend must still get an answer (ack stops ping-pong) */
+   mpSend({t:'hello',name:mpMyName,ack:true});
+   mpSend({t:'ready',ready:mpMeReady});}
+  if(firstHello)mpStatus(mpOppName+' joined the room.');
   mpLobbyUi();
  }else if(d.t==='ready'){
   mpOppReady=!!d.ready;mpOppJoined=true;mpLobbyUi();
  }else if(d.t==='start'){
-  if(!mpIsHost)mpCountdown();
+  if(!mpIsHost&&!mpInMatch&&!mpCounting)mpCountdown();
  }else if(d.t==='pos'){
   if(oppEntity&&typeof d.hp==='number'&&mpInMatch&&
      oppEntity.state!=='dead'){
@@ -2946,9 +3145,11 @@ function mpOnMessage(d){
  }else if(d.t==='rematch'){
   mpRematchOpp=true;
   if(mpRematchMe)mpMaybeRematch();
-  else if(!playing&&mode==='mp')
+  else if(!playing&&mode==='mp'){
    document.getElementById('finalStats').textContent=
-    (mpOppName||'Opponent')+' wants a rematch — tap PLAY AGAIN.';
+    (mpOppName||'Opponent')+' wants a rematch — tap ACCEPT REMATCH.';
+   var rb2=document.getElementById('restartBtn');
+   rb2.textContent='↻ ACCEPT REMATCH';rb2.disabled=false;rb2.style.opacity='1';}
  }}
 
 /* ================================================================
@@ -2973,6 +3174,87 @@ var detState='idle'; /* idle | loading | ready | failed */
 var detModel=null,detBusy=false,detTimer=null,detCanvas=null,detCtx=null;
 var personBox=null,personSmooth=null,personSeenAt=0,personScore=0;
 var lastDetResultAt=0,detErrorCount=0,detRetryAt=0;
+/* OPPONENT LOCK: only the locked person counts as the player.
+   Tapping LOCK OPPONENT captures that person's clothing-colour
+   signature from the camera frame (on this phone only). After that,
+   every other human is drawn grey as NOT PLAYER and cannot be hit,
+   even if they walk in front of the crosshair. No location/GPS. */
+var allPeople=[],lastCandidates=[],oppSignature=null,oppVerified=false,
+ lastOppBox=null,lastOppSeenAt=0,lastNotPlayerPopupAt=0,lastLowHpBeepAt=0;
+function signatureSimilarity(a,b){
+ if(!a||!b||a.length!==b.length)return 0;
+ var sum=0;for(var i=0;i<a.length;i++)sum+=Math.min(a[i],b[i]);
+ return sum;}
+function candidateSignature(bbox){
+ /* torso colour histogram: 12 hue bins + grey/dark/bright bins */
+ try{
+  var x=Math.max(0,Math.round(bbox[0]+bbox[2]*.2)),
+      y=Math.max(0,Math.round(bbox[1]+bbox[3]*.22)),
+      w=Math.min(detCanvas.width-x,Math.round(bbox[2]*.6)),
+      h=Math.min(detCanvas.height-y,Math.round(bbox[3]*.45));
+  if(w<6||h<6)return null;
+  var img=detCtx.getImageData(x,y,w,h),d=img.data;
+  var hist=new Array(15).fill(0),total=0;
+  for(var i=0;i<d.length;i+=16){ /* every 4th pixel */
+   var r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255;
+   var mx=Math.max(r,g,b),mn=Math.min(r,g,b),df=mx-mn;
+   var bin;
+   if(mx<.13)bin=12;                    /* dark */
+   else if(df<.09)bin=mx>.75?14:13;     /* bright / grey */
+   else{
+    var hue;
+    if(mx===r)hue=((g-b)/df)%6;else if(mx===g)hue=(b-r)/df+2;
+    else hue=(r-g)/df+4;
+    hue*=60;if(hue<0)hue+=360;
+    bin=Math.min(11,Math.floor(hue/30));}
+   hist[bin]++;total++;}
+  if(!total)return null;
+  return hist.map(function(v){return v/total;});
+ }catch(e){return null;}}
+function lockOpponent(){
+ var now=performance.now(),best=null,bestD=1e18;
+ lastCandidates.forEach(function(c){
+  if(now-c.seenAt>1800)return;
+  var dx=c.box.x+c.box.w/2-W/2,dy=c.box.y+c.box.h/2-H/2;
+  var dd=dx*dx+dy*dy;
+  if(dd<bestD){bestD=dd;best=c;}});
+ if(!best||!best.hist){
+  toast('POINT CAMERA AT OPPONENT FIRST');
+  popups.push({x:W/2,y:H/2-70,txt:'NO PERSON IN VIEW — AIM AT OPPONENT, THEN LOCK',
+   t:0,life:1.2,size:24});
+  return false;}
+ oppSignature=best.hist.slice();oppVerified=true;
+ personBox={x:best.box.x,y:best.box.y,w:best.box.w,h:best.box.h};
+ personSmooth={x:best.box.x,y:best.box.y,w:best.box.w,h:best.box.h};
+ personSeenAt=now;lastOppBox=personBox;lastOppSeenAt=now;
+ allPeople.forEach(function(c){c.isOpp=(c===best);});
+ sndLock();toast('OPPONENT LOCKED ✓');
+ popups.push({x:W/2,y:H/2-78,txt:'✓ '+(mpOppName||'OPPONENT')+' LOCKED — ONLY THEY COUNT',
+  t:0,life:1.3,size:30});
+ updateLockBtn();mpUpdateDetectHud(now);mpUpdateDirHud(now);
+ return true;}
+function updateLockBtn(){
+ var b=document.getElementById('lockOppBtn');if(!b)return;
+ var inMp=playing&&mode==='mp'&&mpInMatch;
+ b.hidden=!inMp;
+ b.textContent=oppSignature?'✓ OPPONENT LOCKED — TAP TO RE-LOCK':'🎯 LOCK OPPONENT';
+ b.className=oppSignature?'locked':'';}
+function mpUpdateDirHud(now){
+ var el=document.getElementById('oppDirHud');if(!el)return;
+ if(!(playing&&mode==='mp'&&mpInMatch)){el.hidden=true;return;}
+ el.hidden=false;
+ var txt;
+ if(oppVerified&&personFresh(now))
+  txt='● '+(mpOppName||'OPPONENT')+' IN VIEW';
+ else if(oppSignature&&lastOppBox){
+  var cx=lastOppBox.x+lastOppBox.w/2;
+  txt=cx<W*.38?'◀ OPPONENT WAS ON YOUR LEFT — TURN LEFT':
+      cx>W*.62?'OPPONENT WAS ON YOUR RIGHT — TURN RIGHT ▶':
+      'OPPONENT WAS AHEAD — MOVE PHONE TO FIND THEM';}
+ else if(allPeople.length&&now-(allPeople[0].seenAt||0)<1500)
+  txt='PERSON IN VIEW — TAP LOCK IF THAT IS YOUR OPPONENT';
+ else txt='LOCK OPPONENT TO TRACK ONLY THEM';
+ if(el.textContent!==txt)el.textContent=txt;}
 function setDetectStatus(t){
  ['mpDetectStatus','lobbyDetectStatus'].forEach(function(id){
   var el=document.getElementById(id);if(el)el.textContent=t;});
@@ -3068,33 +3350,53 @@ function runDetection(){
  detModel.detect(detCanvas,20,0.25).then(function(preds){
   detBusy=false;detErrorCount=0;lastDetResultAt=performance.now();
   if(playing&&mode==='mp'&&mpInMatch){
-   var best=null,bestScore=-1;
+   var nowD=performance.now(),cands=[];
    for(var i=0;i<preds.length;i++){
     var pr=preds[i];
     if(pr.class!=='person'||pr.score<0.25)continue;
     var bb=pr.bbox;
     var areaFrac=(bb[2]*bb[3])/(detW*detH);
     if(areaFrac<0.003)continue; /* speck / false positive */
+    var box=mapDetBoxToStage(bb[0],bb[1],bb[2],bb[3],detW,detH,upW,upH,W,H);
     var cxF=(bb[0]+bb[2]/2)/detW,cyF=(bb[1]+bb[3]/2)/detH;
     var centerDist=Math.hypot(cxF-0.5,cyF-0.5);
-    /* prefer big + confident + near center; bonus for overlapping
-       the person we already track (stops jumping between people) */
-    var sc=areaFrac*(0.4+pr.score)-centerDist*0.08;
+    var hist=candidateSignature(bb);
+    var sim=oppSignature?signatureSimilarity(hist,oppSignature):0;
+    var sc=areaFrac*(0.4+pr.score)-centerDist*0.08+sim*0.22;
     if(personBox){
-     var m=mapDetBoxToStage(bb[0],bb[1],bb[2],bb[3],detW,detH,upW,upH,W,H);
-     var ox=Math.max(0,Math.min(m.x+m.w,personBox.x+personBox.w)-
-      Math.max(m.x,personBox.x));
-     var oy=Math.max(0,Math.min(m.y+m.h,personBox.y+personBox.h)-
-      Math.max(m.y,personBox.y));
-     if(ox*oy>0.25*Math.min(m.w*m.h,personBox.w*personBox.h))sc+=0.05;
+     var ox=Math.max(0,Math.min(box.x+box.w,personBox.x+personBox.w)-
+      Math.max(box.x,personBox.x));
+     var oy=Math.max(0,Math.min(box.y+box.h,personBox.y+personBox.h)-
+      Math.max(box.y,personBox.y));
+     if(ox*oy>0.25*Math.min(box.w*box.h,personBox.w*personBox.h))sc+=0.05;
     }
-    if(sc>bestScore){bestScore=sc;best=pr;}
+    cands.push({box:box,score:pr.score,hist:hist,sim:sim,rank:sc,
+     seenAt:nowD,isOpp:false});
    }
+   lastCandidates=cands;allPeople=cands;
+   /* Only the LOCKED opponent is the player. With a signature, a
+      person whose colours do not match is NOT PLAYER, however big
+      or central they are. Without a lock yet, show the likeliest
+      person in yellow as provisional — they cannot be hit until
+      the player taps LOCK OPPONENT on them. */
+   var best=null,bestScore=-1;
+   cands.forEach(function(c){
+    if(oppSignature&&c.sim<0.34)return;
+    if(c.rank>bestScore){bestScore=c.rank;best=c;}});
    if(best){
-    personBox=mapDetBoxToStage(best.bbox[0],best.bbox[1],
-     best.bbox[2],best.bbox[3],detW,detH,upW,upH,W,H);
-    personScore=best.score;personSeenAt=performance.now();
+    best.isOpp=true;
+    personBox=best.box;personScore=best.score;personSeenAt=nowD;
     personEverDetected=true;
+    oppVerified=!!oppSignature;
+    if(oppVerified){lastOppBox=best.box;lastOppSeenAt=nowD;
+     /* slowly refresh the signature so light/angle changes keep
+        tracking the same person, not whoever walks past */
+     if(best.hist&&best.sim>0.55)
+      oppSignature=oppSignature.map(function(v,k){
+       return v*0.85+best.hist[k]*0.15;});}
+   }else{
+    oppVerified=false;
+    if(oppSignature){personBox=null;personSmooth=null;}
    }
   }
   /* as fast as the phone allows: next detection immediately */
@@ -3105,9 +3407,42 @@ function runDetection(){
    setDetectStatus('⚠ Player detection failed — retrying…');}
   detTimer=setTimeout(function(){detTimer=null;scheduleDetection();},250);
  });}
+function drawNotPlayer(c){
+ var b=c.box,arm=clamp(Math.min(b.w,b.h)*.28,12,40);
+ ctx.save();
+ ctx.strokeStyle='rgba(190,198,205,.85)';ctx.lineWidth=2.6;
+ ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=4;ctx.lineCap='round';
+ ctx.beginPath();
+ ctx.moveTo(b.x,b.y+arm);ctx.lineTo(b.x,b.y);ctx.lineTo(b.x+arm,b.y);
+ ctx.moveTo(b.x+b.w-arm,b.y);ctx.lineTo(b.x+b.w,b.y);ctx.lineTo(b.x+b.w,b.y+arm);
+ ctx.moveTo(b.x+b.w,b.y+b.h-arm);ctx.lineTo(b.x+b.w,b.y+b.h);ctx.lineTo(b.x+b.w-arm,b.y+b.h);
+ ctx.moveTo(b.x+arm,b.y+b.h);ctx.lineTo(b.x,b.y+b.h);ctx.lineTo(b.x,b.y+b.h-arm);
+ ctx.stroke();
+ ctx.font='700 14px Oswald,sans-serif';ctx.textAlign='center';
+ var label='✕ NOT PLAYER',tw=ctx.measureText(label).width+16;
+ var ly=Math.max(30,b.y-12);
+ ctx.fillStyle='rgba(0,0,0,.65)';rr(b.x+b.w/2-tw/2,ly-16,tw,19,9);ctx.fill();
+ ctx.fillStyle='#cfd6dc';ctx.fillText(label,b.x+b.w/2,ly-2);
+ ctx.restore();}
 function drawMpPerson(){
  if(!playing||!mpInMatch)return;
  var now=performance.now();
+ allPeople.forEach(function(c){
+  if(!c.isOpp&&now-c.seenAt<1200)drawNotPlayer(c);});
+ if(oppSignature&&!personFresh(now)&&lastOppBox){
+  /* locked opponent out of view: edge arrow to their last side */
+  var cxL=lastOppBox.x+lastOppBox.w/2;
+  if(cxL<W*.38||cxL>W*.62){
+   var sideL=cxL<W/2?-1:1,exL=sideL<0?34:W-34,eyL=H*.42;
+   ctx.save();ctx.globalAlpha=.75+.25*Math.sin(swayT*7);
+   ctx.fillStyle='#ffd60a';ctx.shadowColor='#000';ctx.shadowBlur=5;
+   ctx.beginPath();
+   ctx.moveTo(exL+sideL*16,eyL);ctx.lineTo(exL-sideL*10,eyL-15);
+   ctx.lineTo(exL-sideL*10,eyL+15);ctx.closePath();ctx.fill();
+   ctx.font='700 12px Oswald,sans-serif';ctx.textAlign='center';
+   ctx.fillStyle='#fff';
+   ctx.fillText(mpOppName||'OPPONENT',exL,eyL+32);
+   ctx.restore();}}
  if(!personFresh(now)){
   /* hit flash ring on the crosshair if the box just expired */
   if(mpHitFlashT>0){ctx.save();
@@ -3122,7 +3457,7 @@ function drawMpPerson(){
   ctx.save();
   ctx.fillStyle='rgba(255,30,20,'+(0.38*clamp(mpHitFlashT/.3,0,1))+')';
   rr(b.x,b.y,b.w,b.h,14);ctx.fill();ctx.restore();}
- var col=on?'rgba(255,59,48,':'rgba(55,224,139,';
+ var col=on?'rgba(255,59,48,':(oppVerified?'rgba(55,224,139,':'rgba(255,214,10,');
  var pulse=.78+.22*Math.sin(swayT*7);
  var arm=clamp(Math.min(b.w,b.h)*.28,14,44);
  ctx.save();
@@ -3144,10 +3479,12 @@ function drawMpPerson(){
  ctx.shadowBlur=4;ctx.textAlign='center';
  ctx.font='700 15px Oswald,sans-serif';
  ctx.fillStyle='rgba(0,0,0,.65)';
- var label=(mpOppName||'OPPONENT')+(on?' · ON TARGET':'');
+ var label=oppVerified?
+  (mpOppName||'OPPONENT')+(on?' · ON TARGET':''):
+  'OPPONENT? TAP LOCK';
  var tw=ctx.measureText(label).width+18;
  rr(b.x+b.w/2-tw/2,by-19,tw,20,10);ctx.fill();
- ctx.fillStyle=on?'#ff8a7a':'#fff';
+ ctx.fillStyle=on?'#ff8a7a':(oppVerified?'#fff':'#ffd60a');
  ctx.fillText(label,b.x+b.w/2,by-4);
  var frac=oppEntity?clamp(oppEntity.hp/MP_HP,0,1):1;
  ctx.fillStyle='rgba(0,0,0,.6)';rr(bx,by+4,bw,9,4.5);ctx.fill();
@@ -3164,8 +3501,18 @@ setInterval(function(){
  if(mpFake||!mpConn)return;
  var inLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
  if(inLobby&&mpOppJoined&&performance.now()-lastMpMsgAt>9000)mpOnDisconnect();
+ /* handshake insurance: keep saying hello until the opponent is
+    confirmed joined, so one lost hello can never strand the lobby
+    on WAITING with a live connection underneath */
+ if(inLobby&&mpConn.open&&!mpOppJoined)
+  mpSend({t:'hello',name:mpMyName});
  if(inLobby&&mpOppJoined)mpSend({t:'ready',ready:mpMeReady});
-},3000);
+ /* rematch reliability: keep asking until the next match starts,
+    so one lost message can never strand a player on this screen */
+ if(mpRematchMe&&!mpInMatch&&mode==='mp')mpSend({t:'rematch'});
+ if(mpIsHost&&mpStartResendUntil&&performance.now()<mpStartResendUntil)
+  mpSend({t:'start'});
+},1500);
 
 /* test hooks (audit only, ?test=1): simulated iOS portrait stream.
    720x1280 buffer, world-up toward the LEFT edge (phone held landscape,
@@ -3244,6 +3591,10 @@ if(isTest){
    onTarget:centerInPerson(performance.now()),
    hitReady:centerInPerson(performance.now()),
    personEverDetected:personEverDetected,
+   oppVerified:oppVerified,oppLocked:!!oppSignature,
+   people:allPeople.length,
+   dirHud:(document.getElementById('oppDirHud')||{}).textContent,
+   lockBtn:(document.getElementById('lockOppBtn')||{}).textContent,
    detectHud:(document.getElementById('mpDetectHud')||{}).textContent,
    crosshairRed:crosshair.classList.contains('onTarget')};},
   mpHitDecision:mpHitDecision,
@@ -3254,9 +3605,30 @@ if(isTest){
    return mapDetBoxToStage(bx,by,bw,bh,detW,detH,upW,upH,stageW,stageH);},
   mpFakePerson:function(x,y,w,h){
    personBox={x:x,y:y,w:w,h:h};personSmooth={x:x,y:y,w:w,h:h};
-   personSeenAt=performance.now();personScore=0.9;return true;},
+   personSeenAt=performance.now();personScore=0.9;
+   oppVerified=true;
+   if(!oppSignature)oppSignature=new Array(15).fill(1/15);
+   allPeople=[{box:personBox,score:.9,hist:oppSignature,sim:1,
+    seenAt:personSeenAt,isOpp:true}];
+   lastCandidates=allPeople;updateLockBtn();return true;},
+  mpFakePeople:function(list,lockedIdx){
+   /* list: [[x,y,w,h,sim],...] — only lockedIdx may be the player */
+   var now=performance.now();
+   oppSignature=new Array(15).fill(1/15);
+   allPeople=list.map(function(a,i){
+    return{box:{x:a[0],y:a[1],w:a[2],h:a[3]},score:.9,
+     hist:oppSignature,sim:a[4],seenAt:now,isOpp:i===lockedIdx};});
+   lastCandidates=allPeople;
+   var b=allPeople[lockedIdx];
+   if(b&&b.sim>=0.34){personBox=b.box;
+    personSmooth={x:b.box.x,y:b.box.y,w:b.box.w,h:b.box.h};
+    personSeenAt=now;oppVerified=true;}
+   else{personBox=null;personSmooth=null;oppVerified=false;}
+   updateLockBtn();return true;},
+  mpLock:function(){return lockOpponent();},
+  mpSim:signatureSimilarity,
   mpClearPerson:function(){personBox=null;personSmooth=null;
-   personSeenAt=0;return true;},
+   personSeenAt=0;oppVerified=false;allPeople=[];return true;},
   mpFakeMatch:function(){mpFake=true;mpIsHost=true;mpCode='TEST';
    mpMyName='PLAYER 1';mpOppName='PLAYER 2';mpOppJoined=true;
    mpMeReady=true;mpOppReady=true;mpBeginMatch();return true;},
