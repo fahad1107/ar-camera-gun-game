@@ -452,6 +452,7 @@
         <button class="mpBtn" id="joinRoomBtn" type="button">JOIN ROOM</button>
       </div>
       <p id="mpStatus">Create a room and share the code, or join with a friend's code.</p>
+      <button class="mpBtn green" id="mpRetryBtn" type="button" hidden>↻ RETRY</button>
     </div>
     <p class="safety">⚠ Safe open area only — never aim at real people.</p>
     <p id="fsHint" hidden>For full screen, open in Safari/Chrome</p>
@@ -515,6 +516,20 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+/* PeerJS fallback CDNs if the primary is blocked on this network */
+if(typeof Peer==='undefined'){
+ var __peerCdns=['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+  'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
+ (function loadNext(i){
+  if(typeof Peer!=='undefined'||i>=__peerCdns.length)return;
+  var sc=document.createElement('script');sc.src=__peerCdns[i];
+  sc.onload=function(){if(typeof Peer==='undefined')loadNext(i+1);};
+  sc.onerror=function(){loadNext(i+1);};
+  document.head.appendChild(sc);
+ })(0);
+}
+</script>
 <script>
 (function(){
 "use strict";
@@ -2378,6 +2393,52 @@ var mpPending=false,mpPeer=null,mpConn=null,mpIsHost=false,mpCode='',
  oppEntity=null,oppBearing=0,oppDistT=16,oppStrafeVel=0,
  lastMpSend=0,lastMpMsgAt=0,mpFake=false;
 var MP_HP=500;
+/* ICE: Google STUN + free public TURN relay (openrelay). STUN alone
+   cannot cross many home/mobile NATs — that left guests stuck on
+   "Joining room…" forever when the direct path failed. TURN relays
+   the tiny game data so join works across different networks. */
+var MP_ICE={iceTransportPolicy:'all',iceServers:[
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:'stun:stun1.l.google.com:19302'},
+ {urls:'stun:stun2.l.google.com:19302'},
+ {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+ {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
+ {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'},
+ {urls:'turns:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}
+]};
+var mpJoinTimer=null,mpJoinAttempt=0,mpLastAction=null,mpConnecting=false;
+function mpSetConnecting(on){
+ mpConnecting=on;
+ ['createRoomBtn','joinRoomBtn'].forEach(function(id){
+  var b=document.getElementById(id);if(b)b.disabled=on;});
+ if(on){var r=document.getElementById('mpRetryBtn');if(r)r.hidden=true;}}
+function mpFail(msg,action){
+ if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+ mpSetConnecting(false);
+ mpLastAction=action||mpLastAction;
+ mpStatus(msg);
+ var r=document.getElementById('mpRetryBtn');if(r)r.hidden=false;}
+function mpPeerErrorText(type,isHost){
+ if(type==='peer-unavailable')return 'Room '+mpCode+' not found. Check the code — your friend must tap CREATE ROOM first and stay on that screen.';
+ if(type==='network'||type==='server-error'||type==='socket-error'||type==='socket-closed')
+  return 'Could not reach the matchmaking server. Check internet on both phones, then RETRY.';
+ if(type==='ssl-unavailable')return 'Secure connection unavailable in this browser. Open the game link in Safari/Chrome and RETRY.';
+ if(type==='browser-incompatible')return 'This browser cannot do multiplayer. Open the game link in Safari/Chrome.';
+ if(type==='webrtc')return 'Connection blocked by this network/browser. Try Wi-Fi on both phones, then RETRY.';
+ if(type==='unavailable-id')return 'That room code was taken. Tap RETRY for a new code.';
+ return (isHost?'Could not create room':'Could not join')+' ('+(type||'error')+'). Tap RETRY.';}
+function mpWatchIce(conn,onFail){
+ try{
+  var pc=conn&&conn.peerConnection;if(!pc)return;
+  pc.addEventListener('iceconnectionstatechange',function(){
+   var st=pc.iceConnectionState;
+   if(st==='checking'&&mpConnecting)
+    mpStatus('Finding room '+mpCode+'… connecting to your friend…');
+   else if((st==='connected'||st==='completed')&&mpConnecting)
+    mpStatus('Connected! Opening room…');
+   else if(st==='failed'&&mpConnecting&&onFail)onFail();
+  });
+ }catch(e){}}
 function mpStatus(t){var el=document.getElementById('mpStatus');
  if(el)el.textContent=t;
  var ls=document.getElementById('lobbyStatus');if(ls)ls.textContent=t;}
@@ -2408,6 +2469,8 @@ function mpEnsureCameraThen(fn){
   if(ok){document.getElementById('startScreen').classList.remove('hidden');fn();}
   else mpStatus('Camera is required for multiplayer. Allow camera, then try again.');});}
 function mpResetPeer(){
+ if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+ mpSetConnecting(false);
  if(mpConn){try{mpConn.close();}catch(e){}mpConn=null;}
  if(mpPeer){try{mpPeer.destroy();}catch(e){}mpPeer=null;}
  mpOppJoined=false;mpMeReady=false;mpOppReady=false;
@@ -2415,6 +2478,9 @@ function mpResetPeer(){
 function mpWireConn(conn){
  mpConn=conn;
  conn.on('open',function(){
+  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+  mpSetConnecting(false);
+  mpStatus('Connected!');
   lastMpMsgAt=performance.now();
   mpSend({t:'hello',name:mpMyName});
   if(!mpIsHost)mpShowLobby();
@@ -2424,57 +2490,107 @@ function mpWireConn(conn){
  conn.on('error',function(){mpOnDisconnect();});}
 function mpCreateRoom(){
  if(typeof Peer==='undefined'){
-  mpStatus('Multiplayer library could not load. Check internet and try again.');return;}
+  mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','create');return;}
  mpResetPeer();mpIsHost=true;mpMyName=mpMyDisplayName();mpWins=0;mpOppWins=0;
  mpCode=mpGenCode();mpCreateTries++;
- mpStatus('Creating room…');
+ mpSetConnecting(true);
+ mpStatus('Connecting to server…');
  var peer;
- try{peer=new Peer('ar-strike-'+mpCode.toLowerCase());}
- catch(e){mpStatus('Could not create room. Try again.');return;}
+ try{peer=new Peer('ar-strike-'+mpCode.toLowerCase(),{config:MP_ICE,debug:0});}
+ catch(e){mpFail('Could not create room. Tap RETRY.','create');return;}
  mpPeer=peer;
- peer.on('open',function(){mpShowLobby();
-  mpStatus('Room ready — share code '+mpCode+' with your friend.');});
+ /* never hang on "Creating room…": 12s and we offer RETRY */
+ mpJoinTimer=setTimeout(function(){
+  if(mpPeer===peer&&!peer.open)
+   mpFail('Room creation timed out. Check internet on this phone, then RETRY.','create');
+ },12000);
+ peer.on('open',function(){
+  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+  mpSetConnecting(false);
+  mpShowLobby();
+  mpStatus('Room ready — share code '+mpCode+' with your friend. Keep this screen open.');});
  peer.on('connection',function(conn){
   if(mpConn&&mpConn.open){try{conn.close();}catch(e){}return;}
-  mpWireConn(conn);});
+  mpStatus('Your friend is connecting…');
+  mpWireConn(conn);mpWatchIce(conn,null);});
  peer.on('error',function(err){
   var type=err&&err.type;
   if(type==='unavailable-id'&&mpCreateTries<6){mpCreateRoom();return;}
-  if(type==='unavailable-id')
-   mpStatus('That code was taken. Tap CREATE ROOM again for a new code.');
-  else if(type==='network'||type==='server-error'||type==='socket-error')
-   mpStatus('Network problem reaching the matchmaking service. Check internet and retry.');
-  else mpStatus('Could not create room ('+(type||'error')+'). Try again.');});
+  /* a late error after the room is open must not kill the lobby */
+  if(peer.open&&type!=='unavailable-id'){
+   mpStatus('Connection hiccup ('+(type||'error')+') — room '+mpCode+' is still open.');return;}
+  mpFail(mpPeerErrorText(type,true),'create');});
  peer.on('disconnected',function(){
-  if(mpPeer&&!mpPeer.destroyed){try{mpPeer.reconnect();}catch(e){}}});}
+  /* host must stay reachable: rejoin signaling with backoff */
+  if(mpPeer!==peer||peer.destroyed)return;
+  mpStatus('Reconnecting room '+mpCode+'… keep this screen open.');
+  var tries=0;
+  (function again(){
+   if(mpPeer!==peer||peer.destroyed||!peer.disconnected)return;
+   try{peer.reconnect();}catch(e){}
+   if(++tries<8)setTimeout(again,1500*tries);
+   else mpStatus('Room connection lost. Tap LEAVE, then CREATE ROOM again.');
+  })();});}
 function mpJoinRoom(){
  if(typeof Peer==='undefined'){
-  mpStatus('Multiplayer library could not load. Check internet and try again.');return;}
+  mpFail('Multiplayer library could not load. Check internet, wait a few seconds, then RETRY.','join');return;}
  var code=(document.getElementById('mpCode').value||'').trim().toUpperCase();
  if(code.length!==4){mpStatus('Enter the 4-character room code first.');return;}
+ mpJoinAttempt=0;
+ mpJoinAttemptRun(code);}
+function mpJoinAttemptRun(code){
  mpResetPeer();mpIsHost=false;mpCode=code;mpMyName=mpMyDisplayName();
- mpWins=0;mpOppWins=0;
- mpStatus('Joining room '+code+'…');
- var peer;
- try{peer=new Peer();}
- catch(e){mpStatus('Could not join. Try again.');return;}
+ if(mpJoinAttempt===0){mpWins=0;mpOppWins=0;}
+ mpJoinAttempt++;
+ mpSetConnecting(true);
+ mpStatus('Connecting to server…');
+ var peer,settled=false;
+ try{peer=new Peer({config:MP_ICE,debug:0});}
+ catch(e){mpFail('Could not join. Tap RETRY.','join');return;}
  mpPeer=peer;
+ function attemptFailed(reason){
+  if(settled||mpPeer!==peer)return;settled=true;
+  if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+  if(mpJoinAttempt<2){
+   /* one automatic retry with a fresh peer before bothering the player */
+   mpStatus('Still connecting to room '+code+'… retrying…');
+   setTimeout(function(){if(mpConnecting)mpJoinAttemptRun(code);},600);
+  }else{
+   mpFail(reason||('Could not join room '+code+'. Make sure your friend created the room and is still on the code screen, both phones have internet, then RETRY.'),'join');
+  }}
+ /* hard timeout per attempt (2 attempts ≈ 12s total) — no infinite
+    "Joining room…" ever again */
+ mpJoinTimer=setTimeout(function(){attemptFailed();},6000);
  peer.on('open',function(){
-  var conn=peer.connect('ar-strike-'+code.toLowerCase(),{reliable:true});
-  mpWireConn(conn);});
+  if(mpPeer!==peer||settled)return;
+  mpStatus('Finding room '+code+'…');
+  var conn;
+  try{conn=peer.connect('ar-strike-'+code.toLowerCase(),
+   {reliable:true,serialization:'json'});}
+  catch(e){attemptFailed();return;}
+  mpWireConn(conn);
+  mpWatchIce(conn,function(){attemptFailed();});
+  conn.on('open',function(){settled=true;});});
  peer.on('error',function(err){
   var type=err&&err.type;
-  if(type==='peer-unavailable')
-   mpStatus('Room '+code+' not found. Check the code — your friend must create the room first.');
-  else if(type==='network'||type==='server-error'||type==='socket-error')
-   mpStatus('Network problem. Check internet and try again.');
-  else mpStatus('Could not join ('+(type||'error')+'). Try again.');});
+  if(settled&&mpConn&&mpConn.open)return;
+  if(type==='peer-unavailable'){
+   /* definitive: no such room — stop, explain, offer RETRY */
+   settled=true;
+   if(mpJoinTimer){clearTimeout(mpJoinTimer);mpJoinTimer=null;}
+   mpFail(mpPeerErrorText(type,false),'join');return;}
+  attemptFailed(mpPeerErrorText(type,false));});
  peer.on('disconnected',function(){
-  if(mpPeer&&!mpPeer.destroyed){try{mpPeer.reconnect();}catch(e){}}});}
+  if(mpPeer===peer&&!peer.destroyed&&!settled){
+   try{peer.reconnect();}catch(e){}}});}
 document.getElementById('createRoomBtn').addEventListener('click',function(){
  mpCreateTries=0;mpEnsureCameraThen(mpCreateRoom);});
 document.getElementById('joinRoomBtn').addEventListener('click',function(){
  mpEnsureCameraThen(mpJoinRoom);});
+document.getElementById('mpRetryBtn').addEventListener('click',function(){
+ document.getElementById('mpRetryBtn').hidden=true;
+ mpCreateTries=0;
+ mpEnsureCameraThen(mpLastAction==='create'?mpCreateRoom:mpJoinRoom);});
 function mpShowLobby(){
  stage.classList.add('pregame');
  document.getElementById('startScreen').classList.add('hidden');
@@ -2704,6 +2820,10 @@ function mpOnMessage(d){
  }}
 /* lobby heartbeat check (match heartbeat lives in mpUpdate) */
 setInterval(function(){
+ /* keep the host/guest signaling socket alive so the room code
+    stays joinable while waiting in the lobby */
+ if(mpPeer&&!mpPeer.destroyed&&mpPeer.disconnected){
+  try{mpPeer.reconnect();}catch(e){}}
  if(mpFake||!mpConn)return;
  var inLobby=!document.getElementById('lobbyScreen').classList.contains('hidden');
  if(inLobby&&mpOppJoined&&performance.now()-lastMpMsgAt>9000)mpOnDisconnect();
